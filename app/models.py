@@ -7,6 +7,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 TaskStatus = Literal["pending", "in_progress", "done"]
 PaperStatus = Literal["not_started", "reading", "read"]
+AgentProvider = Literal["antigravity", "claude", "cursor", "codex"]
+SummaryProvider = Literal["gemini", "claude", "openai"]
 
 
 class Task(BaseModel):
@@ -187,19 +189,30 @@ class UpdatePlanRequest(BaseModel):
 class ApiKeyStatus(BaseModel):
     """Safe API key status returned to the frontend (never exposes the raw key)."""
 
+    provider: SummaryProvider = "gemini"
     configured: bool
     masked: str = ""
     model: str
+    providers_configured: dict[str, bool] = Field(default_factory=dict)
 
 
 class ApiKeyUpdateRequest(BaseModel):
-    """Payload to save or remove the user's Gemini API key and default model in .env."""
+    """Payload to save or remove an optional Summary API key and default model in .env."""
 
     model_config = ConfigDict(extra="forbid")
 
+    provider: SummaryProvider | None = None
     api_key: str | None = None
     model: str | None = None
     clear_key: bool = False
+
+
+class OpenAgentRequest(BaseModel):
+    """Payload to launch the user's preferred local AI agent inside the Folio workspace."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    agent: AgentProvider | None = None
 
 
 class UiPreferences(BaseModel):
@@ -212,3 +225,4 @@ class UiPreferences(BaseModel):
     glass: Literal["liquid", "subtle"] = "liquid"
     motion: bool = True
     tutorial_dismissed: bool = False
+    preferred_agent: AgentProvider = "antigravity"

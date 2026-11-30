@@ -22,19 +22,25 @@ from fastapi.staticfiles import StaticFiles
 from app.md_generator import (
     DEFAULT_GEMINI_MODEL,
     PLACEHOLDER_API_KEY,
+    PROVIDER_ENV_KEYS,
+    PROVIDER_MODEL_ENV_KEYS,
     MarkdownGenerationError,
     MissingApiKeyError,
     generate_progress_markdown,
+    resolve_provider_config,
 )
 from app.models import (
     ActivatePlanRequest,
+    AgentProvider,
     ApiKeyStatus,
     ApiKeyUpdateRequest,
     CreatePlanRequest,
+    OpenAgentRequest,
     PlansIndex,
     PlanSummary,
     ReferencesData,
     StudyData,
+    SummaryProvider,
     UiPreferences,
     UpdatePlanRequest,
 )
@@ -80,7 +86,7 @@ def register_window_theme_callback(callback: Callable[[str, str, bool], None]) -
     global _WINDOW_THEME_CALLBACK
     _WINDOW_THEME_CALLBACK = callback
 
-app = FastAPI(title="AI-Guided Study Tracker", version="1.0.0")
+app = FastAPI(title="Folio — Plano de Estudos", version="1.1.0")
 
 
 @app.middleware("http")
@@ -103,8 +109,15 @@ def bootstrap_frozen_workspace() -> None:
     (BASE_DIR / "data").mkdir(parents=True, exist_ok=True)
     (BASE_DIR / "docs").mkdir(parents=True, exist_ok=True)
 
-    # Copy governance & guide docs next to Folio.exe so Antigravity/NotebookLM can read them
-    for rel in ("AGENT_RULES.md", "docs/GUIA_NOTEBOOKLM.md", "docs/TUTORIAL.md"):
+    # Copy governance, safety rules & guide docs next to Folio.exe so AI agents read them automatically
+    for rel in (
+        "AGENT_RULES.md",
+        "AGENTS.md",
+        "CLAUDE.md",
+        ".agents/rules/folio-operator.md",
+        "docs/GUIA_NOTEBOOKLM.md",
+        "docs/TUTORIAL.md",
+    ):
         bundled = BUNDLE_DIR / rel
         target = BASE_DIR / rel
         if bundled.exists() and not target.exists():
@@ -214,6 +227,125 @@ def _open_directory_in_os(directory: Path) -> None:
         subprocess.Popen(["xdg-open", resolved])
 
 
+AGENT_META: dict[str, dict[str, str]] = {
+    "antigravity": {
+        "label": "Google Antigravity",
+        "install_url": "https://antigravity.google",
+    },
+    "claude": {
+        "label": "Claude Code",
+        "install_url": "https://docs.anthropic.com/en/docs/claude-code",
+    },
+    "cursor": {
+        "label": "Cursor",
+        "install_url": "https://cursor.com",
+    },
+    "codex": {
+        "label": "Codex (OpenAI)",
+        "install_url": "https://github.com/openai/codex",
+    },
+}
+
+
+def _build_cli_terminal_command(binary: str, workspace: Path) -> tuple[list[str], bool]:
+    """Build a platform-appropriate command to open a CLI agent inside workspace."""
+    resolved = str(workspace.resolve())
+    if sys.platform == "win32":
+        wt_bin = shutil.which("wt")
+        if wt_bin:
+            return ([wt_bin, "-d", resolved, binary], False)
+        return (["cmd.exe", "/k", f'cd /d "{resolved}" && "{binary}"'], True)
+    if sys.platform == "darwin":
+        script = f'tell application "Terminal" to do script "cd \\"{resolved}\\" && \\"{binary}\\""'
+        return (["osascript", "-e", script], False)
+    for term_cmd in (
+        ("x-terminal-emulator", ["-e", binary]),
+        ("gnome-terminal", ["--working-directory", resolved, "--", binary]),
+        ("konsole", ["--workdir", resolved, "-e", binary]),
+        ("xterm", ["-e", binary]),
+    ):
+        term_bin = shutil.which(term_cmd[0])
+        if term_bin:
+            return ([term_bin, *term_cmd[1]], False)
+    return ([binary], False)
+
+
+def _find_agent_command(agent: str, workspace: Path) -> tuple[str, list[str], bool] | None:
+    """Locate the requested AI coding agent (visual app preferred when available) or return None."""
+    resolved = str(workspace.resolve())
+
+    if agent == "antigravity":
+        gui_candidates: list[str | Path] = ["antigravity"]
+        if sys.platform == "win32":
+            local_app = Path(os.environ.get("LOCALAPPDATA", ""))
+            prog_files = Path(os.environ.get("ProgramFiles", ""))
+            gui_candidates.extend(
+                [
+                    local_app / "Programs" / "Antigravity" / "Antigravity.exe",
+                    local_app / "Programs" / "antigravity" / "Antigravity.exe",
+                    prog_files / "Antigravity" / "Antigravity.exe",
+                ]
+            )
+        elif sys.platform == "darwin" and Path("/Applications/Antigravity.app").exists():
+            return ("Google Antigravity", ["open", "-a", "Antigravity", resolved], False)
+
+        for candidate in gui_candidates:
+            found = (
+                shutil.which(candidate)
+                if isinstance(candidate, str)
+                else (str(candidate) if candidate.exists() else None)
+            )
+            if found:
+                return ("Google Antigravity", [found, resolved], False)
+
+        agy_bin = shutil.which("agy")
+        if agy_bin:
+            argv, needs_console = _build_cli_terminal_command(agy_bin, workspace)
+            return ("Antigravity CLI (agy)", argv, needs_console)
+        return None
+
+    if agent == "cursor":
+        if sys.platform == "darwin" and Path("/Applications/Cursor.app").exists():
+            return ("Cursor", ["open", "-a", "Cursor", resolved], False)
+        cursor_candidates: list[str | Path] = ["cursor"]
+        if sys.platform == "win32":
+            local_app = Path(os.environ.get("LOCALAPPDATA", ""))
+            cursor_candidates.append(local_app / "Programs" / "cursor" / "Cursor.exe")
+        for candidate in cursor_candidates:
+            found = (
+                shutil.which(candidate)
+                if isinstance(candidate, str)
+                else (str(candidate) if candidate.exists() else None)
+            )
+            if found:
+                return ("Cursor", [found, resolved], False)
+        return None
+
+    if agent == "claude":
+        claude_bin = shutil.which("claude")
+        if claude_bin:
+            argv, needs_console = _build_cli_terminal_command(claude_bin, workspace)
+            return ("Claude Code", argv, needs_console)
+        return None
+
+    if agent == "codex":
+        codex_bin = shutil.which("codex")
+        if codex_bin:
+            argv, needs_console = _build_cli_terminal_command(codex_bin, workspace)
+            return ("Codex (OpenAI)", argv, needs_console)
+        return None
+
+    return None
+
+
+def _launch_agent_process(argv: list[str], workspace: Path, needs_console: bool) -> None:
+    """Spawn the detected AI agent detached from the FastAPI server process."""
+    kwargs: dict[str, object] = {"cwd": str(workspace.resolve())}
+    if sys.platform == "win32" and needs_console:
+        kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
+    subprocess.Popen(argv, **kwargs)  # type: ignore[arg-type]
+
+
 @app.post("/api/open-project-folder")
 def open_project_folder() -> dict[str, str]:
     """Open the Folio project directory in the OS file explorer."""
@@ -225,6 +357,49 @@ def open_project_folder() -> dict[str, str]:
             detail=f"Não foi possível abrir a pasta do projeto: {exc}",
         ) from exc
     return {"status": "ok", "path": str(BASE_DIR)}
+
+
+@app.post("/api/open-agent")
+def open_agent_in_os(payload: OpenAgentRequest | None = None) -> dict[str, str]:
+    """Launch the user's preferred local AI agent pointing to the Folio workspace."""
+    agent_key: AgentProvider = (
+        payload.agent
+        if (payload is not None and payload.agent is not None)
+        else get_ui_preferences().preferred_agent
+    )
+    meta = AGENT_META.get(agent_key, AGENT_META["antigravity"])
+    detected = _find_agent_command(agent_key, BASE_DIR)
+    if detected is None:
+        return {
+            "status": "not_found",
+            "agent": agent_key,
+            "label": meta["label"],
+            "path": str(BASE_DIR),
+            "install_url": meta["install_url"],
+        }
+
+    tool_label, argv, needs_console = detected
+    try:
+        _launch_agent_process(argv, BASE_DIR, needs_console)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Não foi possível abrir {tool_label}: {exc}",
+        ) from exc
+
+    return {
+        "status": "opened",
+        "agent": agent_key,
+        "tool": tool_label,
+        "label": meta["label"],
+        "path": str(BASE_DIR),
+    }
+
+
+@app.post("/api/open-antigravity")
+def open_antigravity_alias() -> dict[str, str]:
+    """Convenience alias to open Google Antigravity in the Folio workspace."""
+    return open_agent_in_os(OpenAgentRequest(agent="antigravity"))
 
 
 @app.post("/api/desktop/window-theme")
@@ -265,6 +440,18 @@ def save_study_data(payload: StudyData) -> StudyData:
     serialized = json.dumps(payload.model_dump(), ensure_ascii=False, indent=2) + "\n"
     atomic_write_text(DATA_FILE, serialized)
     _mirror_active_plan_file("study_data.json", serialized)
+
+    # Keep active plan name in plans.json synchronized with inline header title edits
+    if PLANS_INDEX_FILE.exists():
+        try:
+            index = PlansIndex.model_validate_json(PLANS_INDEX_FILE.read_text(encoding="utf-8"))
+            active_plan = next((p for p in index.plans if p.id == index.active_plan_id), None)
+            if active_plan is not None and active_plan.name != payload.meta.project_name:
+                active_plan.name = payload.meta.project_name
+                _save_plans_index(index)
+        except Exception:
+            pass
+
     return payload
 
 
@@ -553,7 +740,7 @@ def activate_plan(payload: ActivatePlanRequest) -> PlansIndex:
 
 @app.patch("/api/plans/{plan_id}", response_model=PlansIndex)
 def update_plan(plan_id: str, payload: UpdatePlanRequest) -> PlansIndex:
-    """Update a study plan's display name and optional subtitle."""
+    """Update a study plan's display name and optional subtitle, keeping study_data.json in sync."""
     index = ensure_plans_index()
     target = next((plan for plan in index.plans if plan.id == plan_id), None)
     if target is None:
@@ -567,6 +754,25 @@ def update_plan(plan_id: str, payload: UpdatePlanRequest) -> PlansIndex:
     if payload.subtitle is not None:
         target.subtitle = payload.subtitle.strip() or "Plano de Estudos integrado ao NotebookLM"
     _save_plans_index(index)
+
+    # Synchronize meta.project_name inside the plan's study_data.json (and root if active)
+    plan_data_file = _plan_folder(plan_id) / "study_data.json"
+    files_to_sync = [plan_data_file]
+    if index.active_plan_id == plan_id:
+        files_to_sync.append(DATA_FILE)
+    for data_path in files_to_sync:
+        if data_path.exists():
+            try:
+                raw_data = json.loads(data_path.read_text(encoding="utf-8"))
+                if isinstance(raw_data, dict) and isinstance(raw_data.get("meta"), dict):
+                    raw_data["meta"]["project_name"] = cleaned_name
+                    atomic_write_text(
+                        data_path,
+                        json.dumps(raw_data, ensure_ascii=False, indent=2) + "\n",
+                    )
+            except Exception:
+                pass
+
     return index
 
 
@@ -628,44 +834,57 @@ def save_ui_preferences(payload: UiPreferences) -> UiPreferences:
 
 
 @app.get("/api/settings/api-key", response_model=ApiKeyStatus)
-def get_api_key_status() -> ApiKeyStatus:
-    """Check whether GEMINI_API_KEY is configured without returning the raw key."""
-    dotenv_map = dotenv_values(ENV_FILE) if ENV_FILE.exists() else {}
-    raw_key = (os.getenv("GEMINI_API_KEY") or dotenv_map.get("GEMINI_API_KEY") or "").strip()
-    model = (
-        os.getenv("GEMINI_MODEL") or dotenv_map.get("GEMINI_MODEL") or DEFAULT_GEMINI_MODEL
-    ).strip() or DEFAULT_GEMINI_MODEL
+def get_api_key_status(provider: SummaryProvider | None = None) -> ApiKeyStatus:
+    """Check whether the active (or requested) Summary API provider is configured without returning raw keys."""
+    active_provider, raw_key, model = resolve_provider_config(
+        env_path=ENV_FILE,
+        provider_override=provider,
+    )
+    providers_configured = {
+        prov: bool(resolve_provider_config(env_path=ENV_FILE, provider_override=prov)[1])
+        for prov in PROVIDER_ENV_KEYS
+    }
 
     configured = bool(raw_key and raw_key != PLACEHOLDER_API_KEY)
     return ApiKeyStatus(
+        provider=active_provider,  # type: ignore[arg-type]
         configured=configured,
         masked=_mask_api_key(raw_key) if configured else "",
         model=model,
+        providers_configured=providers_configured,
     )
 
 
 @app.post("/api/settings/api-key", response_model=ApiKeyStatus)
 def update_api_key_settings(payload: ApiKeyUpdateRequest) -> ApiKeyStatus:
-    """Save or clear GEMINI_API_KEY and GEMINI_MODEL atomically inside .env."""
+    """Save or clear the chosen Summary API provider key and default model atomically inside .env."""
+    current_provider, _, _ = resolve_provider_config(env_path=ENV_FILE)
+    target_provider: str = payload.provider or current_provider
+    key_env = PROVIDER_ENV_KEYS[target_provider]
+    model_env = PROVIDER_MODEL_ENV_KEYS[target_provider]
+
     existing_lines: list[str] = (
         ENV_FILE.read_text(encoding="utf-8").splitlines() if ENV_FILE.exists() else []
     )
 
-    updates: dict[str, str | None] = {}
+    updates: dict[str, str | None] = {"AI_SUMMARY_PROVIDER": target_provider}
+    if "AI_SUMMARY_PROVIDER" in os.environ:
+        os.environ["AI_SUMMARY_PROVIDER"] = target_provider
+
     if payload.clear_key:
-        updates["GEMINI_API_KEY"] = None
-        os.environ.pop("GEMINI_API_KEY", None)
+        updates[key_env] = None
+        os.environ.pop(key_env, None)
     elif payload.api_key is not None and payload.api_key.strip():
         cleaned_key = payload.api_key.strip()
-        updates["GEMINI_API_KEY"] = cleaned_key
-        if "GEMINI_API_KEY" in os.environ:
-            os.environ["GEMINI_API_KEY"] = cleaned_key
+        updates[key_env] = cleaned_key
+        if key_env in os.environ:
+            os.environ[key_env] = cleaned_key
 
     if payload.model is not None and payload.model.strip():
         cleaned_model = payload.model.strip()
-        updates["GEMINI_MODEL"] = cleaned_model
-        if "GEMINI_MODEL" in os.environ:
-            os.environ["GEMINI_MODEL"] = cleaned_model
+        updates[model_env] = cleaned_model
+        if model_env in os.environ:
+            os.environ[model_env] = cleaned_model
 
     new_lines: list[str] = []
     handled: set[str] = set()
@@ -689,7 +908,7 @@ def update_api_key_settings(payload: ApiKeyUpdateRequest) -> ApiKeyStatus:
             new_lines.append(f"{key}={val}")
 
     atomic_write_text(ENV_FILE, ("\n".join(new_lines).strip() + "\n") if new_lines else "")
-    return get_api_key_status()
+    return get_api_key_status(provider=target_provider)  # type: ignore[arg-type]
 
 
 @app.get("/api/progress-md", response_class=PlainTextResponse)

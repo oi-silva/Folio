@@ -10,10 +10,10 @@
 - **[2026-11-29] Conhecer o ciclo de status (clique na tag ao lado)** (`15m`) — Tarefa modelo demonstrando conclusão e notas por tarefa.
 
 ## 3. Pendências e Gargalos
-- **[2026-11-29] Testar 'Empurrar pendências' ou arrastar esta tarefa** (`pending`, `0m` gastos) — Pronta para testar o rollover para Hoje.
-- **[2026-11-30] Testar o Pomodoro em foco ou em Modo Livre** (`in_progress`, `10m` gastos) — Em andamento.
-- **[2026-11-30] Personalizar tema e API do Gemini na engrenagem (⚙)** (`pending`, `0m` gastos) — Pendente.
-- **[2026-11-30] Copiar contexto para o NotebookLM ou outra IA** (`pending`, `0m` gastos) — Pendente.
+- **[2026-11-29] Testar 'Empurrar pendências' ou arrastar esta tarefa** (`pending`, `0m` gastos) — Pronta para testar o envio de pendências para Hoje.
+- **[2026-11-30] Testar o Pomodoro (em foco, modo livre ou tempo extra +MM:SS)** (`in_progress`, `10m` gastos) — Em andamento.
+- **[2026-11-30] Escolher seu tema e sua IA favorita na engrenagem (⚙)** (`pending`, `0m` gastos) — Pendente.
+- **[2026-11-30] Copiar contexto para o NotebookLM, Gemini, Claude ou ChatGPT** (`pending`, `0m` gastos) — Pendente.
 - **[2026-12-01] Criar seu primeiro plano real de estudos** (`pending`, `0m` gastos) — Planejada para amanhã.
 
 ## 4. Dificuldades Recorrentes

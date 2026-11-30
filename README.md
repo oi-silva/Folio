@@ -84,8 +84,8 @@ A maioria dos apps de estudo prende seus dados na nuvem ou obriga você a copiar
       Separe matérias, pesquisas, idiomas ou concursos pelo seletor no topo. Cada plano mantém isolados seu cronograma, referências, metas e relatórios.
     </td>
     <td width="50%" valign="top">
-      <h3>⏱ Pomodoro Circular + Modo Livre</h3>
-      Foque em uma tarefa (somando minutos automaticamente com arredondamento justo e pausa de 5m) ou clique novamente em <em>Em foco</em> para usar o <strong>Modo Livre</strong>.
+      <h3>⏱ Pomodoro Circular + Modo Livre + Tempo Extra</h3>
+      Foque em uma tarefa ou use o <strong>Modo Livre</strong>. Se entrar no ritmo e passar da meta em <code>00:00</code>, o timer avisa suavemente e continua contando <strong>tempo extra (<code>+MM:SS</code>)</strong>, somando tudo ao finalizar!
     </td>
   </tr>
   <tr>
@@ -112,20 +112,21 @@ A maioria dos apps de estudo prende seus dados na nuvem ou obriga você a copiar
 
 ---
 
-## 🧠 Fluxo com IA
+## 🧠 Fluxo com IA (escolha a IA que você já usa)
 
-O Folio funciona perfeitamente sozinho (modo manual), mas brilha de verdade quando conectado ao **NotebookLM** (pedagogia ativa) e ao **Google Antigravity** (manutenção do plano):
+O Folio funciona perfeitamente sozinho (modo manual), mas brilha de verdade quando conectado ao seu **Tutor de IA** (**NotebookLM**, **Gemini**, **Claude** ou **ChatGPT**) e ao seu **Agente Operador** preferido em **`⚙`** (**Google Antigravity**, **Claude Code**, **Cursor** ou **Codex**):
 
 ```mermaid
 flowchart LR
-    A["📖 Estudar no Folio<br/>Pomodoro, notas 💬 e metas"] -->|"1. Contexto da Sessão"| B["🎓 NotebookLM / Gemini<br/>(com Guia para IA)"]
-    B -->|"2. Diagnóstico estruturado<br/>tarefas + referências + metas"| C["🤖 Google Antigravity<br/>(lê AGENT_RULES.md)"]
-    C -->|"3. Atualiza JSON + MDs<br/>e faz commit Git"| D[("💾 Plano Local<br/>data/ & docs/")]
+    A["📖 Estudar no Folio<br/>Pomodoro (+MM:SS), notas 💬 e metas"] -->|"1. Contexto da Sessão"| B["🎓 Tutor de IA<br/>(NotebookLM / Gemini / Claude / ChatGPT)"]
+    B -->|"2. Diagnóstico estruturado<br/>tarefas + referências + metas"| C["🤖 Agente escolhido em ⚙<br/>(Antigravity · Claude Code · Cursor · Codex)"]
+    C -->|"3. Atualiza só data/ & docs/<br/>trava automática de design"| D[("💾 Plano Local<br/>data/ & docs/")]
     D -->|"4. Banner automático<br/>Atualizar agora"| A
 ```
 
-- **Sem precisar de API paga:** todo o fluxo acima usa apenas sua conta normal do NotebookLM/Gemini + Antigravity.
-- **Gemini API opcional (Nível Gratuito):** se quiser atualizar o relatório de progresso com 1 clique pelo botão **Atualizar MD (API)**, basta colar sua chave gratuita do [Google AI Studio](https://aistudio.google.com/api-keys) direto na engrenagem **`⚙`** (salva apenas localmente no seu computador).
+- **Proteção automática para iniciantes:** o Folio já cria `AGENT_RULES.md`, `AGENTS.md`, `CLAUDE.md` e `.agents/rules/folio-operator.md` na sua pasta — assim o agente lê as regras sozinho ao abrir e fica **proibido de mexer no código ou design do app**.
+- **Sem precisar de API paga:** todo o fluxo acima usa apenas sua conta normal das IAs.
+- **API de Resumo opcional (em `⚙`):** se quiser o atalho de 1 clique **Atualizar Resumo (API)** no topo, basta salvar uma chave do **Google Gemini (nível gratuito)**, **Anthropic Claude** ou **OpenAI** em `⚙` (salva apenas localmente no seu computador; o botão fica oculto enquanto não houver chave configurada).
 
 > 📖 Quer aprender passo a passo? Leia o **[Tutorial Completo (`docs/TUTORIAL.md`)](docs/TUTORIAL.md)** ou abra o botão **`?`** dentro do próprio Folio!
 
@@ -186,10 +187,10 @@ python scripts/build_exe.py
 
 ## 🏗 Arquitetura & Stack
 
-- **Backend:** Python 3.11+ · **FastAPI** · **Pydantic v2** (validação estrita `extra="forbid"`) · gravação atômica (`NamedTemporaryFile` + `fsync` + `os.replace`) · `google-genai` (opcional).
+- **Backend:** Python 3.11+ · **FastAPI** · **Pydantic v2** (validação estrita `extra="forbid"`) · gravação atômica (`NamedTemporaryFile` + `fsync` + `os.replace`) · suporte opcional multi-provedor para resumo (`google-genai` + HTTP stdlib para Claude e OpenAI).
 - **Frontend:** **HTML5, CSS3 e JavaScript puro** (zero frameworks pesados, zero etapa de build, carregamento instantâneo).
 - **App Desktop:** **pywebview** sobre **Microsoft Edge WebView2** (nativo do Windows 11) + Win32 `dwmapi` para barra de título dinâmica + gerador puro-Python de `.ico`.
-- **Testes:** `pytest` + FastAPI `TestClient` (20 testes automatizados cobrindo CRUD atômico, múltiplos planos, preferências em disco, API key mascarada, `.ico` e integração Gemini mockada).
+- **Testes:** `pytest` + FastAPI `TestClient` (24 testes automatizados cobrindo CRUD atômico, múltiplos planos, sincronia de nome, preferências em disco, lançador de agentes, API multi-provedor mascarada e `.ico`).
 
 ```bash
 pytest -v

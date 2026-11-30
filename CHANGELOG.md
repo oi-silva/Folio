@@ -11,6 +11,21 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 - Documentação em inglês (`README.en.md` e tutorial em inglês).
 - Exportação de estatísticas semanais de estudo.
 
+## [1.1.0] - 2026-11-30
+
+### Adicionado
+- **Pomodoro com Tempo Extra Positivo (`+MM:SS`):** ao cruzar `00:00` no modo Foco, o Folio toca o aviso suave e continua contando tempo extra (`+00:01`, `+00:02`...) para não interromper sessões em fluxo, somando o tempo total real (`meta + extra`) ao finalizar.
+- **Escolha Multi-IA nas Configurações (`⚙`):**
+  - Seletor de **Agente Operador preferido** (*Google Antigravity*, *Claude Code*, *Cursor* ou *Codex*) com adaptação dinâmica dos botões (`Abrir no <Agente>`, `Comando <Agente>`) e abertura direta na pasta do Folio (`POST /api/open-agent`) com fallback amigável de instalação.
+  - Suporte a múltiplos provedores na **API de Resumo** (*Google Gemini*, *Anthropic Claude* e *OpenAI ChatGPT*) sem dependências extras no `Folio.exe`.
+- **Proteção automática de código e design para agentes de IA:** adição da Seção 0 em `AGENT_RULES.md` e criação de `AGENTS.md`, `CLAUDE.md` e `.agents/rules/folio-operator.md` (empacotados também no `Folio.exe`).
+- **Novo modal Bem-vindo (`?`):** redesenhado em 3 abas progressivas diferenciando claramente Folio, Tutor de IA, Agente Operador e API de Resumo, com chip copiável de 1º comando de apresentação.
+
+### Melhorado
+- **Cabeçalho principal mais limpo:** `Guia para IA` movido para a aba Tutor no `?` e `⚙`, e `Atualizar Resumo (API)` exibido automaticamente apenas quando uma chave estiver salva.
+- **Sincronia bidirecional do nome do plano:** removida a caixa duplicada em `⚙`; renomear pelo título ou por `Gerenciar` mantém `plans.json` e `study_data.json` sempre alinhados.
+- **Correções:** ajustada a referência da Seção 5 de `AGENT_RULES.md` no prompt de resumo (`app/md_generator.py`), padronizado o título da janela para `Folio` e corrigido o nome da aba `Referências & Metas` no template inicial.
+
 ## [1.0.0] - 2026-11-30
 
 ### Adicionado

@@ -1,6 +1,9 @@
 # Guia de Operação para NotebookLM / IA Tutora (Folio)
 
-> **Como usar este arquivo:** Suba este documento como fonte no seu **NotebookLM** ou cole no início de uma conversa em qualquer IA (Gemini, ChatGPT, Claude). Ele ensina a IA a atuar como sua tutora pedagógica e a gerar, ao final de cada sessão, um **prompt estruturado pronto para colar no Google Antigravity** (atualizando tarefas, datas, papers/referências, critérios de sucesso, leitura paralela e dúvidas).
+> **Como usar este arquivo:**
+> - **No NotebookLM:** suba este documento **1 única vez** como fonte do seu caderno.
+> - **No Gemini, Claude ou ChatGPT:** cole na **1ª mensagem de cada chat novo** para ativar o modo tutor.
+> Ele ensina a IA a atuar como sua tutora pedagógica e a gerar, ao final de cada sessão, um **diagnóstico estruturado pronto para colar no seu agente de IA** (**Google Antigravity**, **Claude Code**, **Cursor** ou **Codex**), atualizando tarefas, datas, papers/referências, critérios de sucesso, leitura paralela e dúvidas.
 
 ---
 
@@ -39,12 +42,12 @@ Ao final da sessão (ou quando o usuário pedir o resumo de encerramento), você
 
 ---
 
-## 3. Formato Obrigatório do Prompt Final para o Antigravity
+## 3. Formato Obrigatório do Prompt Final para o Agente (Antigravity / Claude Code / Cursor / Codex)
 
-Ao final da sessão de estudos, gere **exatamente** o bloco abaixo dentro de uma caixa copiável (preenchendo apenas o que houve na sessão e escrevendo `Nenhum` nas seções sem alterações). Este bloco funciona **mesmo em um Antigravity aberto do zero**:
+Ao final da sessão de estudos, gere **exatamente** o bloco abaixo dentro de uma caixa copiável (preenchendo apenas o que houve na sessão e escrevendo `Nenhum` nas seções sem alterações). Este bloco funciona **mesmo em um agente aberto do zero** e respeita a trava de não modificar código ou design do Folio:
 
 ```markdown
-Aplique o diagnóstico pedagógico abaixo neste repositório do Folio seguindo rigorosamente `AGENT_RULES.md` (atualize `data/study_data.json`, `data/references_data.json` se houver mudanças em referências/metas, `docs/PROGRESSO_ESTUDOS.md`, `docs/REFERENCIAS_E_METAS.md`, `docs/CHANGELOG_IA.md`, espelhe em `data/plans/` se existir e faça o commit das alterações).
+Aplique o diagnóstico pedagógico abaixo neste espaço de trabalho do Folio seguindo rigorosamente `AGENT_RULES.md` (NÃO altere código-fonte nem design do app — atualize apenas `data/study_data.json`, `data/references_data.json` se houver mudanças em referências/metas, `docs/PROGRESSO_ESTUDOS.md`, `docs/REFERENCIAS_E_METAS.md`, `docs/CHANGELOG_IA.md`, espelhe em `data/plans/` se existir e faça commit se houver Git).
 
 ### [Concluído]
 - `t-XXX` — Breve evidência do que foi dominado na sessão.

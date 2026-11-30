@@ -23,6 +23,8 @@ from scripts.generate_icon import generate_ico_file
 INCLUDE_FILES = [
     "README.md",
     "AGENT_RULES.md",
+    "AGENTS.md",
+    "CLAUDE.md",
     "requirements.txt",
     "requirements-desktop.txt",
     ".env.example",
@@ -36,6 +38,7 @@ INCLUDE_DIRS = [
     "installer",
     "static",
     "scripts",
+    ".agents",
 ]
 
 EXCLUDED_STATIC_PREFIXES = ("design-",)

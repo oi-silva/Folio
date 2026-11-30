@@ -10,7 +10,7 @@
 
 ## 2. Critérios de Sucesso
 
-- [ ] Testei alternar entre Cronograma Diário e a aba Papers, Critérios & Leituras
+- [ ] Testei alternar entre Cronograma Diário e a aba Referências & Metas
 - [ ] Personalizei minha paleta favorita na engrenagem ⚙
 - [ ] Criei meu plano real de estudos pelo seletor de planos no topo
 

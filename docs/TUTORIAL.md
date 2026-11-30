@@ -8,11 +8,11 @@ Bem-vindo ao **Folio**! Ele foi pensado para funcionar **do seu jeito** — desd
 
 Você não precisa usar todos os recursos no primeiro dia:
 
-| Modo | Como funciona | Precisa de IA / API? |
+| Modo | Como funciona | Precisa de API? |
 |---|---|---|
-| **1. Solo (Manual)** | Gerencie planos, tarefas, Pomodoro, papers e critérios direto pela interface. Tudo salvo em JSON local. | Não |
-| **2. Com Tutor de IA (NotebookLM / Gemini / ChatGPT)** | No início de cada estudo, clique em **Copiar Contexto da Sessão** e cole na sua IA para fazer revisão ativa e tirar dúvidas. | Não (usa sua conta normal do NotebookLM/Gemini) |
-| **3. Fluxo Completo (Folio + NotebookLM + Antigravity)** | Ao fim da sessão, o NotebookLM gera um diagnóstico estruturado e você cola no **Antigravity** para ele atualizar tarefas, datas, papers, critérios e relatórios automaticamente. | Não precisa de API paga (opcional usar Gemini API gratuita em `⚙`) |
+| **1. Solo (Manual)** | Gerencie planos, tarefas, Pomodoro (com tempo extra `+MM:SS`), leituras e critérios direto no app. Tudo salvo automaticamente no seu computador. | Não |
+| **2. Com Tutor de IA (NotebookLM / Gemini / Claude / ChatGPT)** | No início de cada estudo, clique em **Contexto da Sessão** e cole na sua IA para fazer revisão ativa e tirar dúvidas. | Não (usa sua conta normal da IA) |
+| **3. Fluxo Completo (+ Agente: Antigravity / Claude Code / Cursor / Codex)** | No fim da sessão, o Tutor gera um diagnóstico estruturado e você cola no seu agente preferido (escolhido em `⚙`) para ele atualizar tarefas, datas, leituras e relatórios automaticamente — sem nunca mexer no design do app. | Não (opcional: ativar API de Resumo Gemini, Claude ou OpenAI em `⚙`) |
 
 ---
 
@@ -31,10 +31,11 @@ Você não precisa usar todos os recursos no primeiro dia:
 - **Comentários do dia:** o campo de texto na base de cada card cresce automaticamente conforme você digita (até um limite com rolagem) e salva sozinho ao pausar a digitação ou sair do campo.
 - **Notas por tarefa (`+ Nota` / `💬`):** clique em **`+ Nota`** (ou em **`Editar`**) para registrar dúvidas específicas de uma tarefa. Quando há nota salva, aparece o ícone **`💬`** no topo da tarefa — e esse texto vai automaticamente junto no contexto copiado para a IA!
 
-### Pomodoro Circular & Modo Livre
-- **Com tarefa em foco:** clique em **`Focar`** em qualquer tarefa (ou selecione no dropdown do Pomodoro). Se a tarefa estiver `Pendente`, ela passa automaticamente para `Em progresso` ao iniciar o timer. Ao concluir o ciclo ou clicar em **`Finalizar / Salvar`**, os minutos decorridos (arredondados a partir de 30s) são somados à tarefa e salvos.
-- **Modo Livre (sem tarefa):** basta deixar em **`Modo livre (sem tarefa)`** — ou clicar novamente em **`Em foco`** / **`× Modo livre`** para soltar a tarefa atual. Você usa o timer, o alerta sonoro e a **Pausa 5m** livremente sem alterar o tempo de nenhuma tarefa.
-- **Duração personalizada:** altere o campo `25 min` ao lado do seletor para ajustar o bloco de foco (o valor fica salvo no plano).
+### Pomodoro Circular, Modo Livre & Tempo Extra (`+MM:SS`)
+- **Com tarefa em foco:** clique em **`Focar`** em qualquer tarefa (ou selecione no dropdown do Pomodoro). Se a tarefa estiver `Pendente`, ela passa automaticamente para `Em progresso` ao iniciar o timer.
+- **Tempo extra (`+MM:SS`) sem quebrar o foco:** quando o relógio chega a `00:00`, o Folio toca um alerta suave e **continua contando no positivo (`+00:01`, `+00:02`...)** para não interromper quem entrou em hiperfoco! Quando você clicar em **`Salvar (+Xm)`**, o **tempo total completo** (meta + tempo extra) é somado na tarefa e a **Pausa 5m** já fica pronta.
+- **Modo Livre (sem tarefa):** deixe em **`Modo livre (sem tarefa)`** — ou clique novamente em **`Em foco`** / **`× Modo livre`** para soltar a tarefa atual. Funciona inclusive com tempo extra sem alterar nenhuma tarefa.
+- **Duração personalizada:** altere o campo `25 min` ao lado do seletor para ajustar o bloco de foco (salvo no plano).
 
 ### Mapa de Densidade de Estudo (Cluster Explorer)
 - Cada anel tracejado representa um **dia** (mostrando até **5 dias por janela**, com setas `←` / `→` quando seu plano tiver mais dias).
@@ -48,40 +49,39 @@ Você não precisa usar todos os recursos no primeiro dia:
 - **Diário de Dúvidas & Notas Estratégicas:** centralize dúvidas abertas (também incluídas no contexto da IA), sua pergunta central em 1 frase e comparações/decisões importantes.
 - Tudo nessa aba é salvo em `data/references_data.json` e espelhado automaticamente em `docs/REFERENCIAS_E_METAS.md`.
 
-### Personalização & Gemini API (`⚙`)
+### Personalização, Escolha da IA & API de Resumo (`⚙`)
 - Clique na engrenagem **`⚙`** no cabeçalho para:
   - Escolher entre as **4 paletas** (*Terracota & Limão*, *Carmin & Areia*, *Botânico & Menta*, *Cítrico & Ciano*).
   - Alternar **Modo Claro / Escuro**, **Vidro Liquid / Sutil** e **Interação do Cursor**.
-  - *(Opcional)* Colar sua chave gratuita da **Gemini API** (gerada no [Google AI Studio](https://aistudio.google.com/api-keys) em um projeto no **Nível gratuito**, sem cartão/cobrança) para habilitar o botão **Atualizar MD (API)**.
+  - Escolher seu **Agente de IA preferido** (**Google Antigravity**, **Claude Code**, **Cursor** ou **Codex**) — os botões do app se adaptam automaticamente (ex.: *Abrir no Antigravity*, *Abrir no Claude Code*, *Comando Claude*).
+  - *(Opcional)* Configurar uma chave de **API de Resumo** (**Google Gemini gratuita**, **Anthropic Claude** ou **OpenAI**). O botão **Atualizar Resumo (API)** só aparece no cabeçalho quando você salva uma chave — e serve apenas para reescrever o resumo de progresso sem precisar abrir um agente.
 
 ---
 
-## 3. Como usar o NotebookLM (ou qualquer IA) como Tutor Pedagógico
+## 3. Como usar o Tutor de IA (NotebookLM, Gemini, Claude ou ChatGPT)
 
-### Configuração única (1 vez por caderno no NotebookLM)
-1. Crie um caderno no **NotebookLM** para o seu tema de estudos e suba seus PDFs, artigos, slides ou anotações.
-2. Suba também o arquivo **`docs/GUIA_NOTEBOOKLM.md`** como uma fonte no NotebookLM *(ou clique em **`Guia para IA`** no Folio → **Copiar Guia Completo** e cole no início da conversa se estiver usando Gemini, ChatGPT ou Claude)*.
-   - Esse guia ensina a IA a cobrar aprendizagem ativa e a gerar, ao final da sessão, um **bloco estruturado pronto para o Antigravity**, incluindo tarefas, datas, arquivamento de dias **e também** novos papers, status de leitura, critérios de sucesso, capítulos e dúvidas!
+### Ensinando o Tutor (`Guia para IA`)
+1. Clique em **`?`** (aba *2. Estudar com Tutor*) ou em **`⚙ → Guia para IA`** e copie o guia.
+   - **No NotebookLM:** suba o guia (ou o arquivo `docs/GUIA_NOTEBOOKLM.md`) **1 única vez** como fonte do seu caderno.
+   - **No Gemini, Claude ou ChatGPT:** cole o guia na **1ª mensagem de cada chat novo** para ativar o modo tutor.
+   - Esse guia ensina a IA a cobrar aprendizagem ativa e a devolver, ao final da sessão, um **diagnóstico estruturado** pronto para o seu agente atualizar tarefas, datas, leituras, critérios e dúvidas!
 
 ### Rotina de cada sessão de estudos
-1. **Antes de começar:** clique em **`Contexto da Sessão`** no Folio e cole no chat do NotebookLM.
-   - A IA recebe automaticamente seu progresso macro, as tarefas de *ontem, hoje e amanhã* (ignorando dias arquivados), notas por tarefa (`💬`), papers em status `Lendo` e seu diário de dúvidas.
-2. **Durante o estudo:** use o Pomodoro no Folio enquanto discute, responde perguntas de recall e anota dúvidas nos comentários do dia ou da tarefa.
-3. **Ao encerrar a sessão:** peça ao NotebookLM o resumo de fechamento (o rodapé do contexto já instrui isso automaticamente). Ele vai devolver um bloco pronto com `[Concluído]`, `[Atualizar / Reagendar]`, `[Novas Tarefas]`, `[Arquivar Dias]`, `[Referências, Critérios & Metas]`, `[Dificuldades Identificadas]` e `[Próximos Passos]`.
+1. **Antes de começar:** clique em **`Contexto da Sessão`** no Folio e cole no chat do Tutor.
+   - A IA recebe automaticamente seu progresso macro, as tarefas de *ontem, hoje e amanhã* (ignorando dias arquivados), notas por tarefa (`💬`), leituras em andamento e seu diário de dúvidas.
+2. **Durante o estudo:** use o Pomodoro no Folio (deixando correr o tempo extra `+MM:SS` se estiver no ritmo) enquanto discute e anota dúvidas.
+3. **Ao encerrar a sessão:** peça o resumo de fechamento (o rodapé do contexto já instrui isso). O Tutor gera um bloco pronto para colar no seu agente.
 
 ---
 
-## 4. Como usar um Antigravity aberto do ZERO (que nunca viu o app)
+## 4. Como usar o Agente (Antigravity, Claude Code, Cursor ou Codex) do ZERO
 
-Se você abrir uma nova conversa no **Google Antigravity** (ou outro agente de código como Claude Code / Cursor) que nunca viu o Folio antes, **você não precisa explicar como o app funciona** — toda a arquitetura e as regras já estão documentadas em **`AGENT_RULES.md`** na raiz do projeto!
+Mesmo se você nunca usou IA por linha de comando, o Folio já inclui arquivos de proteção automática na pasta dos seus planos (`AGENT_RULES.md`, `AGENTS.md`, `CLAUDE.md` e `.agents/rules/folio-operator.md`). Assim que o agente abre a pasta do Folio, ele **carrega as regras sozinho** e fica **proibido de mexer no código ou no visual do app** — editando apenas `data/` e `docs/`.
 
 ### Passo a passo
-1. **Aponte a pasta instalada do Folio** como workspace do Antigravity *(no Windows 11 padrão: `C:\Users\<seu-usuario>\Folio`, ou `/mnt/c/Users/<seu-usuario>/Folio` se o agente estiver no WSL)*.
-2. **Cole o bloco gerado pelo NotebookLM** diretamente no chat do Antigravity!
-   - O bloco gerado pelo NotebookLM já começa com:
-     > *"Aplique o diagnóstico pedagógico abaixo no Folio seguindo rigorosamente `AGENT_RULES.md`..."*
-   - O Antigravity lê `AGENT_RULES.md`, atualiza `data/study_data.json`, `data/references_data.json` (se houver mudanças em papers/critérios/dúvidas), espelha no plano ativo em `data/plans/`, regenera `docs/PROGRESSO_ESTUDOS.md` e `docs/REFERENCIAS_E_METAS.md`, anota em `docs/CHANGELOG_IA.md` e faz o commit no Git.
-3. **Veja na hora no Folio:** basta apertar **`F5`** dentro da janela do Folio (ou reabrir o app) — **não precisa reiniciar servidor nenhum**.
+1. Clique em **`?`** (aba *3. Atualizar com Agente*) ou em **`⚙`** e clique em **`Abrir no Antigravity`** *(ou no agente escolhido em `⚙`)*. Se ainda não tiver instalado, o Folio mostra o link oficial de instalação ou abre a pasta manualmente.
+2. **Cole o diagnóstico gerado pelo Tutor** (ou peça em português normal, como *"crie um plano de 2 semanas para..."*).
+3. **Sincronize com 1 clique no Folio:** ao voltar para a janela do Folio, aparece automaticamente o aviso **"Atualização detectada"** — clique em **Atualizar agora**, sem precisar reiniciar o app.
 
 ### Prompt manual (quando você estudou sem o NotebookLM e só quer atualizar relatórios)
 Clique no botão **`Comando Antigravity`** no topo do Folio e cole no Antigravity. Ele copia:

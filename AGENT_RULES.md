@@ -1,6 +1,24 @@
-# AGENT_RULES.md — Regras de Operação do Folio (Study Tracker)
+# AGENT_RULES.md — Regras de Operação do Folio
 
-Este documento define as regras obrigatórias para qualquer agente de IA (**Google Antigravity**, Claude Code, Cursor ou scripts automatizados) que leia ou modifique este repositório — mesmo abrindo o projeto pela primeira vez.
+Este documento define as regras obrigatórias para qualquer agente de IA (**Google Antigravity**, **Claude Code**, **Cursor**, **Codex** ou scripts automatizados) que leia ou modifique este espaço de trabalho — mesmo abrindo a pasta pela primeira vez.
+
+---
+
+## 0. Fronteira de Segurança (OBRIGATÓRIA — LEIA PRIMEIRO)
+
+Por padrão, você está atuando como **Operador do Plano de Estudos** de uma pessoa que pode não ter experiência com programação. Respeite rigorosamente esta separação:
+
+- **Arquivos PERMITIDOS para leitura e edição:**
+  - `data/study_data.json`
+  - `data/references_data.json`
+  - `data/plans.json` e `data/plans/<id>/`
+  - `docs/PROGRESSO_ESTUDOS.md`
+  - `docs/REFERENCIAS_E_METAS.md`
+  - `docs/CHANGELOG_IA.md`
+- **Arquivos PROIBIDOS de alterar por qualquer motivo (SOMENTE LEITURA):**
+  - Código-fonte, interface, estilos, design, ícones, instaladores, scripts, testes ou workflows (`app/`, `static/`, `installer/`, `scripts/`, `tests/`, `assets/`, `.github/`, `requirements*.txt`, `*.bat`, `.env`).
+  - **Única exceção:** se o usuário pedir **explicitamente** para modificar o código ou o design do aplicativo Folio (ex.: *"quero programar uma nova funcionalidade no app Folio"*). Em qualquer pedido sobre estudos, tarefas, datas, leituras, metas ou relatórios, **nunca toque em arquivos estruturais ou de design**.
+- **Comunicação amigável:** ao responder ao usuário, explique de forma simples e direta o que foi atualizado no plano (em português), sem despejar blocos gigantes de JSON técnico ou jargões desnecessários.
 
 ---
 

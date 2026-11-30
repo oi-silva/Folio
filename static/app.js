@@ -4,10 +4,74 @@
   "use strict";
 
   const ANTIGRAVITY_COMMAND =
-    "Leia data/study_data.json e data/references_data.json e atualize docs/PROGRESSO_ESTUDOS.md, docs/REFERENCIAS_E_METAS.md e docs/CHANGELOG_IA.md seguindo rigorosamente AGENT_RULES.md (espelhando em data/plans/ se existir). Em seguida, faça commit das alterações.";
+    "Leia AGENT_RULES.md (sem alterar código-fonte ou design do Folio), leia data/study_data.json e data/references_data.json e atualize docs/PROGRESSO_ESTUDOS.md, docs/REFERENCIAS_E_METAS.md e docs/CHANGELOG_IA.md (espelhando em data/plans/ se existir). Em seguida, faça commit das alterações se houver Git.";
+
+  const FIRST_AGENT_PROMPT =
+    "Leia AGENT_RULES.md e familiarize-se com meu plano atual em data/ e docs/. Importante: NÃO altere nenhum arquivo de código, layout ou design do aplicativo Folio — atue apenas como operador dos meus planos de estudo. Me diga de forma simples o que tenho pendente hoje e pergunte como quero ajustar meu plano.";
 
   const SESSION_CONTEXT_FOOTER =
-    "Ao final da nossa sessão de estudos, gere um resumo estruturado pronto para eu colar no Antigravity (conforme o Guia do Folio) contendo: [Concluído], [Atualizar / Reagendar], [Novas Tarefas], [Arquivar Dias], [Referências, Critérios & Metas], [Dificuldades Identificadas] e [Próximos Passos] para eu atualizar meu tracker.";
+    "Ao final da nossa sessão de estudos, gere um resumo estruturado pronto para eu colar no meu agente de IA (conforme o Guia do Folio) contendo: [Concluído], [Atualizar / Reagendar], [Novas Tarefas], [Arquivar Dias], [Referências, Critérios & Metas], [Dificuldades Identificadas] e [Próximos Passos] para eu atualizar meu plano.";
+
+  const AGENT_PROFILES = {
+    antigravity: {
+      name: "Google Antigravity",
+      cmdLabel: "Comando Antigravity",
+      openLabel: "Abrir no Antigravity",
+      installUrl: "https://antigravity.google",
+    },
+    claude: {
+      name: "Claude Code",
+      cmdLabel: "Comando Claude",
+      openLabel: "Abrir no Claude Code",
+      installUrl: "https://docs.anthropic.com/en/docs/claude-code",
+    },
+    cursor: {
+      name: "Cursor",
+      cmdLabel: "Comando Cursor",
+      openLabel: "Abrir no Cursor",
+      installUrl: "https://cursor.com",
+    },
+    codex: {
+      name: "Codex (OpenAI)",
+      cmdLabel: "Comando Codex",
+      openLabel: "Abrir no Codex",
+      installUrl: "https://github.com/openai/codex",
+    },
+  };
+
+  const API_PROVIDER_META = {
+    gemini: {
+      label: "Google Gemini (Nível Gratuito)",
+      linkUrl: "https://aistudio.google.com/api-keys",
+      linkText: "Google AI Studio",
+      keyPlaceholder: "Cole sua GEMINI_API_KEY (salva apenas no seu computador)",
+      models: [
+        { value: "gemini-3.5-flash-lite", label: "gemini-3.5-flash-lite (recomendado)" },
+        { value: "gemini-4-hydrogen", label: "gemini-4-hydrogen" },
+        { value: "gemini-3.1-flash-lite", label: "gemini-3.1-flash-lite" },
+      ],
+    },
+    claude: {
+      label: "Anthropic Claude",
+      linkUrl: "https://console.anthropic.com/settings/keys",
+      linkText: "Console Anthropic",
+      keyPlaceholder: "Cole sua ANTHROPIC_API_KEY (salva apenas no seu computador)",
+      models: [
+        { value: "claude-haiku-4-5", label: "claude-haiku-4-5 (rápido e econômico)" },
+        { value: "claude-sonnet-4-6", label: "claude-sonnet-4-6" },
+      ],
+    },
+    openai: {
+      label: "OpenAI (ChatGPT)",
+      linkUrl: "https://platform.openai.com/api-keys",
+      linkText: "OpenAI Platform",
+      keyPlaceholder: "Cole sua OPENAI_API_KEY (salva apenas no seu computador)",
+      models: [
+        { value: "gpt-4.1-mini", label: "gpt-4.1-mini (rápido e econômico)" },
+        { value: "gpt-4o-mini", label: "gpt-4o-mini" },
+      ],
+    },
+  };
 
   const STATUS_CYCLE = {
     pending: "in_progress",
@@ -66,6 +130,7 @@
     glass: "liquid",
     motion: true,
     tutorialDismissed: false,
+    preferredAgent: "antigravity",
   };
 
   // Pomodoro state tracked via real wall-clock timestamps to prevent background tab drift
@@ -73,6 +138,7 @@
     mode: "focus", // "focus" | "break"
     selectedTaskId: "", // Empty string = free study mode
     isRunning: false,
+    overtimeNotified: false,
     durationSeconds: 25 * 60,
     elapsedBeforeRunMs: 0,
     runStartedAtMs: null,
@@ -106,6 +172,8 @@
     btnCancelPlan: document.getElementById("btn-cancel-plan"),
 
     apiKeyStatusBadge: document.getElementById("api-key-status-badge"),
+    apiProviderLink: document.getElementById("api-provider-link"),
+    settingsApiProviderSelect: document.getElementById("settings-api-provider-select"),
     settingsApiKeyInput: document.getElementById("settings-api-key-input"),
     settingsApiModelSelect: document.getElementById("settings-api-model-select"),
     btnSaveApiKey: document.getElementById("btn-save-api-key"),
@@ -114,7 +182,6 @@
     btnCopyContext: document.getElementById("btn-copy-context"),
     btnCopyAntigravity: document.getElementById("btn-copy-antigravity"),
     btnGenerateMd: document.getElementById("btn-generate-md"),
-    btnOpenGuide: document.getElementById("btn-open-guide"),
     btnOpenTutorial: document.getElementById("btn-open-tutorial"),
     btnOpenSettings: document.getElementById("btn-open-settings"),
 
@@ -122,6 +189,13 @@
     btnCloseTutorial: document.getElementById("btn-close-tutorial"),
     btnDoneTutorial: document.getElementById("btn-done-tutorial"),
     btnTutorialOpenGuide: document.getElementById("btn-tutorial-open-guide"),
+    btnTutorialOpenAgent: document.getElementById("btn-tutorial-open-agent"),
+    tutorialAgentCallout: document.getElementById("tutorial-agent-callout"),
+    tutorialAgentCalloutTitle: document.getElementById("tutorial-agent-callout-title"),
+    tutorialAgentCalloutBody: document.getElementById("tutorial-agent-callout-body"),
+    tutorialAgentInstallLink: document.getElementById("tutorial-agent-install-link"),
+    btnTutorialCalloutSettings: document.getElementById("btn-tutorial-callout-settings"),
+    btnCopyFirstPrompt: document.getElementById("btn-copy-first-prompt"),
     tutorialDontShowCheckbox: document.getElementById("tutorial-dont-show-checkbox"),
 
     externalUpdateBanner: document.getElementById("external-update-banner"),
@@ -133,6 +207,7 @@
     pomodoroTaskSelect: document.getElementById("pomodoro-task-select"),
     btnModeFocus: document.getElementById("btn-mode-focus"),
     btnModeBreak: document.getElementById("btn-mode-break"),
+    pomodoroRingWrap: document.getElementById("pomodoro-ring-wrap"),
     pomodoroRingFill: document.getElementById("pomodoro-ring-fill"),
     pomodoroDisplay: document.getElementById("pomodoro-display"),
     pomodoroStateCaption: document.getElementById("pomodoro-state-caption"),
@@ -188,10 +263,15 @@
     daysContainer: document.getElementById("days-container"),
 
     settingsModal: document.getElementById("settings-modal"),
-    settingsProjectName: document.getElementById("settings-project-name"),
     btnCloseSettings: document.getElementById("btn-close-settings"),
     btnSaveSettings: document.getElementById("btn-save-settings"),
     btnSettingsOpenGuide: document.getElementById("btn-settings-open-guide"),
+    btnSettingsOpenAgent: document.getElementById("btn-settings-open-agent"),
+    settingsAgentCallout: document.getElementById("settings-agent-callout"),
+    settingsAgentCalloutTitle: document.getElementById("settings-agent-callout-title"),
+    settingsAgentCalloutBody: document.getElementById("settings-agent-callout-body"),
+    settingsAgentInstallLink: document.getElementById("settings-agent-install-link"),
+    btnSettingsCalloutFolder: document.getElementById("btn-settings-callout-folder"),
     btnOpenProjectFolder: document.getElementById("btn-open-project-folder"),
     btnTutorialOpenFolder: document.getElementById("btn-tutorial-open-folder"),
 
@@ -263,8 +343,14 @@
     return `${hours}h ${minutes}m`;
   }
 
-  function formatClock(totalSeconds) {
-    const safeSeconds = Math.max(0, Math.ceil(totalSeconds));
+  function formatClock(signedSeconds) {
+    if (signedSeconds < 0) {
+      const extraSeconds = Math.floor(Math.abs(signedSeconds));
+      const mins = Math.floor(extraSeconds / 60);
+      const secs = extraSeconds % 60;
+      return `+${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+    }
+    const safeSeconds = Math.max(0, Math.ceil(signedSeconds));
     const mins = Math.floor(safeSeconds / 60);
     const secs = safeSeconds % 60;
     return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
@@ -292,6 +378,27 @@
   /* Appearance preferences (palettes, light/dark, glass, pointer motion)       */
   /* -------------------------------------------------------------------------- */
 
+  function getActiveAgentProfile() {
+    return AGENT_PROFILES[prefs.preferredAgent] || AGENT_PROFILES.antigravity;
+  }
+
+  function applyAgentLabels() {
+    const profile = getActiveAgentProfile();
+    if (els.btnCopyAntigravity) {
+      els.btnCopyAntigravity.textContent = profile.cmdLabel;
+      els.btnCopyAntigravity.title = `Copia o comando padrão para o ${profile.name} atualizar seus relatórios no Folio`;
+    }
+    if (els.btnTutorialOpenAgent) {
+      els.btnTutorialOpenAgent.textContent = profile.openLabel;
+    }
+    if (els.btnSettingsOpenAgent) {
+      els.btnSettingsOpenAgent.textContent = profile.openLabel;
+    }
+    document.querySelectorAll("[data-set-agent]").forEach((btn) => {
+      btn.classList.toggle("is-active", btn.dataset.setAgent === prefs.preferredAgent);
+    });
+  }
+
   function persistUiPreferencesToServer() {
     fetch("/api/settings/ui", {
       method: "POST",
@@ -302,6 +409,7 @@
         glass: prefs.glass,
         motion: prefs.motion,
         tutorial_dismissed: Boolean(prefs.tutorialDismissed),
+        preferred_agent: prefs.preferredAgent,
       }),
     }).catch(() => {});
   }
@@ -324,6 +432,7 @@
     document.querySelectorAll("[data-set-motion]").forEach((btn) => {
       btn.classList.toggle("is-active", btn.dataset.setMotion === (prefs.motion ? "on" : "off"));
     });
+    applyAgentLabels();
 
     try {
       localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(prefs));
@@ -376,6 +485,9 @@
         }
         if (typeof saved.tutorialDismissed === "boolean") {
           prefs.tutorialDismissed = saved.tutorialDismissed;
+        }
+        if (saved.preferredAgent && AGENT_PROFILES[saved.preferredAgent]) {
+          prefs.preferredAgent = saved.preferredAgent;
         }
       }
       if (localStorage.getItem(TUTORIAL_DISMISSED_KEY) === "1") {
@@ -642,11 +754,60 @@
     }
   }
 
-  async function refreshApiKeyStatus() {
+  function populateApiProviderFields(provider, selectedModel, configuredMap = {}) {
+    const key = API_PROVIDER_META[provider] ? provider : "gemini";
+    const meta = API_PROVIDER_META[key];
+
+    if (els.settingsApiProviderSelect) {
+      for (const opt of els.settingsApiProviderSelect.options) {
+        const baseMeta = API_PROVIDER_META[opt.value];
+        if (!baseMeta) continue;
+        opt.textContent = configuredMap[opt.value] ? `${baseMeta.label} ✓` : baseMeta.label;
+      }
+      els.settingsApiProviderSelect.value = key;
+    }
+
+    if (els.apiProviderLink) {
+      els.apiProviderLink.href = meta.linkUrl;
+      els.apiProviderLink.textContent = meta.linkText;
+    }
+    if (els.settingsApiKeyInput) {
+      els.settingsApiKeyInput.placeholder = meta.keyPlaceholder;
+    }
+
+    if (els.settingsApiModelSelect) {
+      els.settingsApiModelSelect.innerHTML = "";
+      for (const modelItem of meta.models) {
+        const opt = document.createElement("option");
+        opt.value = modelItem.value;
+        opt.textContent = modelItem.label;
+        els.settingsApiModelSelect.appendChild(opt);
+      }
+      if (selectedModel) {
+        const hasOption = [...els.settingsApiModelSelect.options].some(
+          (o) => o.value === selectedModel
+        );
+        if (!hasOption) {
+          const customOpt = document.createElement("option");
+          customOpt.value = selectedModel;
+          customOpt.textContent = selectedModel;
+          els.settingsApiModelSelect.appendChild(customOpt);
+        }
+        els.settingsApiModelSelect.value = selectedModel;
+      }
+    }
+  }
+
+  async function refreshApiKeyStatus(providerOverride = null) {
     try {
-      const res = await fetch("/api/settings/api-key", { cache: "no-store" });
+      const query = providerOverride ? `?provider=${encodeURIComponent(providerOverride)}` : "";
+      const res = await fetch(`/api/settings/api-key${query}`, { cache: "no-store" });
       if (!res.ok) return;
       const status = await res.json();
+      const provider = status.provider || "gemini";
+
+      populateApiProviderFields(provider, status.model, status.providers_configured || {});
+
       if (status.configured) {
         els.apiKeyStatusBadge.className = "save-badge save-badge--saved";
         els.apiKeyStatusBadge.textContent = `Configurada (${status.masked})`;
@@ -657,17 +818,9 @@
         els.btnClearApiKey.classList.add("hidden");
       }
 
-      if (status.model) {
-        const hasOption = [...els.settingsApiModelSelect.options].some(
-          (o) => o.value === status.model
-        );
-        if (!hasOption) {
-          const customOpt = document.createElement("option");
-          customOpt.value = status.model;
-          customOpt.textContent = status.model;
-          els.settingsApiModelSelect.appendChild(customOpt);
-        }
-        els.settingsApiModelSelect.value = status.model;
+      // Only show the header shortcut button when the active summary provider has a saved key
+      if (!providerOverride && els.btnGenerateMd) {
+        els.btnGenerateMd.classList.toggle("hidden", !status.configured);
       }
     } catch (_) {
       // Ignore transient status fetch errors
@@ -675,28 +828,15 @@
   }
 
   async function saveApiKeyFromSettings(clearKey = false) {
+    const provider = els.settingsApiProviderSelect ? els.settingsApiProviderSelect.value : "gemini";
     const rawKey = els.settingsApiKeyInput.value.trim();
     const model = els.settingsApiModelSelect.value;
 
-    if (!clearKey && !rawKey) {
-      // Allow updating only the model even if user did not retype their key
-      const res = await fetch("/api/settings/api-key", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ model }),
-      });
-      if (!res.ok) {
-        showToast("Erro ao salvar modelo da API.", "error");
-        return;
-      }
-      await refreshApiKeyStatus();
-      showToast(`Modelo atualizado para ${model}.`, "success");
-      return;
-    }
-
     const payload = clearKey
-      ? { clear_key: true, model }
-      : { api_key: rawKey, model, clear_key: false };
+      ? { provider, clear_key: true, model }
+      : rawKey
+        ? { provider, api_key: rawKey, model, clear_key: false }
+        : { provider, model };
 
     const res = await fetch("/api/settings/api-key", {
       method: "POST",
@@ -704,16 +844,19 @@
       body: JSON.stringify(payload),
     });
     if (!res.ok) {
-      showToast("Erro ao atualizar configuração da Gemini API.", "error");
+      showToast("Erro ao atualizar configuração da API de resumo.", "error");
       return;
     }
 
     els.settingsApiKeyInput.value = "";
     await refreshApiKeyStatus();
-    showToast(
-      clearKey ? "Chave da Gemini API removida." : "Chave da Gemini API salva com segurança!",
-      "success"
-    );
+    if (clearKey) {
+      showToast("Chave removida com segurança.", "info");
+    } else if (rawKey) {
+      showToast("API de resumo configurada! Botão ativado no cabeçalho.", "success");
+    } else {
+      showToast(`Provedor/modelo atualizado (${model}).`, "success");
+    }
   }
 
   async function switchActivePlan(planId) {
@@ -785,6 +928,12 @@
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         plansIndex = await res.json();
         renderPlansSwitcher();
+        if (studyData && plansIndex.active_plan_id === editId) {
+          studyData.meta.project_name = name;
+          els.projectNameInput.value = name;
+          renderSweepTitle(name);
+          updatePomodoroUI();
+        }
         els.planModal.close();
         showToast("Plano atualizado.", "success");
       } else {
@@ -863,6 +1012,9 @@
         if (typeof serverPrefs.tutorial_dismissed === "boolean") {
           prefs.tutorialDismissed = serverPrefs.tutorial_dismissed || prefs.tutorialDismissed;
         }
+        if (serverPrefs.preferred_agent && AGENT_PROFILES[serverPrefs.preferred_agent]) {
+          prefs.preferredAgent = serverPrefs.preferred_agent;
+        }
         applyPreferences(false);
       }
       if (plansRes.ok) {
@@ -886,13 +1038,13 @@
           };
 
       els.projectNameInput.value = studyData.meta.project_name;
-      els.settingsProjectName.value = studyData.meta.project_name;
       els.pomodoroMinutesInput.value = studyData.meta.pomodoro_minutes;
       pomodoro.durationSeconds = studyData.meta.pomodoro_minutes * 60;
       renderSweepTitle(studyData.meta.project_name);
       setSaveBadge("saved", "Salvo");
       els.externalUpdateBanner.classList.add("hidden");
       lastKnownDataVersion = await fetchDataVersion();
+      refreshApiKeyStatus();
       renderAll();
       renderReferences();
       maybeOpenFirstLaunchTutorial();
@@ -944,24 +1096,27 @@
     return pomodoro.elapsedBeforeRunMs + (Date.now() - pomodoro.runStartedAtMs);
   }
 
-  function getPomodoroRemainingSeconds() {
-    return Math.max(0, pomodoro.durationSeconds - getPomodoroElapsedMs() / 1000);
+  function getPomodoroSignedRemainingSeconds() {
+    return pomodoro.durationSeconds - getPomodoroElapsedMs() / 1000;
   }
 
   function updatePomodoroUI() {
-    const remainingSec = getPomodoroRemainingSeconds();
-    const formatted = formatClock(remainingSec);
+    const elapsedSec = getPomodoroElapsedMs() / 1000;
+    const signedRemaining = getPomodoroSignedRemainingSeconds();
+    const isOvertime = pomodoro.mode === "focus" && signedRemaining < 0;
+    const formatted = formatClock(signedRemaining);
     els.pomodoroDisplay.textContent = formatted;
 
     const elapsedRatio =
-      pomodoro.durationSeconds > 0
-        ? Math.min(1, getPomodoroElapsedMs() / 1000 / pomodoro.durationSeconds)
-        : 0;
+      pomodoro.durationSeconds > 0 ? Math.min(1, elapsedSec / pomodoro.durationSeconds) : 0;
     const offset = RING_CIRCUMFERENCE * (1 - elapsedRatio);
     els.pomodoroRingFill.style.strokeDasharray = `${RING_CIRCUMFERENCE}`;
     els.pomodoroRingFill.style.strokeDashoffset = `${offset}`;
     els.pomodoroRingFill.style.stroke =
-      pomodoro.mode === "focus" ? "var(--primary)" : "var(--accent)";
+      pomodoro.mode === "focus" && !isOvertime ? "var(--primary)" : "var(--accent)";
+    if (els.pomodoroRingWrap) {
+      els.pomodoroRingWrap.classList.toggle("is-overtime", isOvertime);
+    }
 
     const focusedLoc = findTaskLocation(pomodoro.selectedTaskId);
     if (focusedLoc) {
@@ -972,23 +1127,44 @@
       els.btnClearFocus.classList.add("hidden");
     }
 
+    const totalMinutesNow = Math.round(elapsedSec / 60);
     els.btnModeFocus.classList.toggle("is-active", pomodoro.mode === "focus");
     els.btnModeBreak.classList.toggle("is-active", pomodoro.mode === "break");
     els.btnPomoStartPause.textContent = pomodoro.isRunning ? "Pausar" : "Iniciar";
-    els.btnPomoFinish.textContent = focusedLoc ? "Finalizar / Salvar" : "Finalizar";
+    if (isOvertime) {
+      els.btnPomoFinish.textContent = focusedLoc
+        ? `Salvar (+${totalMinutesNow}m)`
+        : `Finalizar (${totalMinutesNow}m)`;
+    } else {
+      els.btnPomoFinish.textContent = focusedLoc ? "Finalizar / Salvar" : "Finalizar";
+    }
     els.btnPomoFinish.disabled = pomodoro.mode !== "focus" || getPomodoroElapsedMs() < 1000;
 
+    const projectLabel = studyData?.meta?.project_name || "Folio";
     if (pomodoro.isRunning) {
       els.pomodoroStateCaption.textContent =
-        pomodoro.mode === "break" ? "PAUSA" : focusedLoc ? "EM FOCO" : "ESTUDO LIVRE";
-      const modeTag = pomodoro.mode === "focus" ? "Foco" : "Pausa";
-      document.title = `${formatted} (${modeTag}) — ${studyData?.meta?.project_name || "Study Tracker"}`;
+        pomodoro.mode === "break"
+          ? "PAUSA"
+          : isOvertime
+            ? "TEMPO EXTRA"
+            : focusedLoc
+              ? "EM FOCO"
+              : "ESTUDO LIVRE";
+      const modeTag =
+        pomodoro.mode === "break" ? "Pausa" : isOvertime ? "Extra" : "Foco";
+      document.title = `${formatted} (${modeTag}) — ${projectLabel}`;
     } else {
       els.pomodoroStateCaption.textContent =
-        pomodoro.mode === "break" ? "PAUSA 5M" : focusedLoc ? "PRONTO" : "MODO LIVRE";
+        pomodoro.mode === "break"
+          ? "PAUSA 5M"
+          : isOvertime
+            ? "TEMPO EXTRA"
+            : focusedLoc
+              ? "PRONTO"
+              : "MODO LIVRE";
       document.title = studyData?.meta?.project_name
-        ? `${studyData.meta.project_name} — Study Tracker`
-        : "AI-Guided Study Tracker";
+        ? `${studyData.meta.project_name} — Folio`
+        : "Folio — Plano de Estudos";
     }
   }
 
@@ -1003,6 +1179,7 @@
     stopPomodoroInterval();
     pomodoro.mode = mode;
     pomodoro.isRunning = false;
+    pomodoro.overtimeNotified = false;
     pomodoro.elapsedBeforeRunMs = 0;
     pomodoro.runStartedAtMs = null;
     pomodoro.durationSeconds =
@@ -1012,38 +1189,13 @@
     updatePomodoroUI();
   }
 
-  function completePomodoroCycle() {
-    const completedMode = pomodoro.mode;
-    const elapsedSeconds = pomodoro.durationSeconds;
+  function completeBreakCycle() {
     stopPomodoroInterval();
     pomodoro.isRunning = false;
     pomodoro.runStartedAtMs = null;
     playCompletionChime();
-
-    if (completedMode === "focus") {
-      const minutesToAdd = Math.round(elapsedSeconds / 60);
-      const loc = findTaskLocation(pomodoro.selectedTaskId);
-      if (loc && minutesToAdd > 0) {
-        loc.task.time_spent_minutes += minutesToAdd;
-        persistStudyData();
-        renderAll();
-        showToast(
-          `Ciclo concluído! +${minutesToAdd} min registrados em "${loc.task.title}". Hora de uma pausa de 5 min.`,
-          "success",
-          5000
-        );
-      } else {
-        showToast(
-          `Ciclo de estudo livre concluído (${minutesToAdd} min)! Pronto para uma pausa de 5 min.`,
-          "success",
-          4800
-        );
-      }
-      resetPomodoroState("break");
-    } else {
-      showToast("Pausa de 5 min concluída! Pronto para o próximo bloco de foco.", "success", 4500);
-      resetPomodoroState("focus");
-    }
+    showToast("Pausa de 5 min concluída! Pronto para o próximo bloco de foco.", "success", 4500);
+    resetPomodoroState("focus");
   }
 
   function startOrPausePomodoro() {
@@ -1074,11 +1226,22 @@
     pomodoro.runStartedAtMs = Date.now();
     stopPomodoroInterval();
     pomodoro.intervalId = window.setInterval(() => {
-      if (getPomodoroRemainingSeconds() <= 0) {
-        completePomodoroCycle();
-      } else {
-        updatePomodoroUI();
+      const signedRemaining = getPomodoroSignedRemainingSeconds();
+      if (pomodoro.mode === "break" && signedRemaining <= 0) {
+        completeBreakCycle();
+        return;
       }
+      // In focus mode, allow positive overtime (+MM:SS) so deep-flow sessions are never interrupted
+      if (pomodoro.mode === "focus" && signedRemaining <= 0 && !pomodoro.overtimeNotified) {
+        pomodoro.overtimeNotified = true;
+        playCompletionChime();
+        showToast(
+          "Meta concluída! Se estiver no ritmo, continue — o tempo extra (+MM:SS) está sendo somado.",
+          "success",
+          5500
+        );
+      }
+      updatePomodoroUI();
     }, 250);
     updatePomodoroUI();
   }
@@ -1087,16 +1250,19 @@
     if (pomodoro.mode !== "focus") return;
 
     const elapsedSeconds = getPomodoroElapsedMs() / 1000;
+    const hitGoal = elapsedSeconds >= pomodoro.durationSeconds;
     const minutesToAdd = Math.round(elapsedSeconds / 60);
     const loc = findTaskLocation(pomodoro.selectedTaskId);
-    resetPomodoroState("focus");
+    resetPomodoroState(hitGoal ? "break" : "focus");
 
     if (!loc) {
       showToast(
         minutesToAdd > 0
-          ? `Sessão de estudo livre finalizada (${minutesToAdd} min).`
+          ? hitGoal
+            ? `Sessão livre concluída (${minutesToAdd} min no total)! Pausa de 5 min pronta.`
+            : `Sessão de estudo livre finalizada (${minutesToAdd} min).`
           : "Sessão de estudo livre encerrada.",
-        "info"
+        hitGoal ? "success" : "info"
       );
       return;
     }
@@ -1109,7 +1275,13 @@
     loc.task.time_spent_minutes += minutesToAdd;
     persistStudyData();
     renderAll();
-    showToast(`+${minutesToAdd} min salvos em "${loc.task.title}".`, "success");
+    showToast(
+      hitGoal
+        ? `+${minutesToAdd} min salvos em "${loc.task.title}"! Hora de uma pausa de 5 min.`
+        : `+${minutesToAdd} min salvos em "${loc.task.title}".`,
+      "success",
+      4800
+    );
   }
 
   function switchPomodoroMode(newMode) {
@@ -1441,7 +1613,13 @@
     if (trimmed !== studyData.meta.project_name) {
       studyData.meta.project_name = trimmed;
       els.projectNameInput.value = trimmed;
-      els.settingsProjectName.value = trimmed;
+      if (plansIndex) {
+        const activePlan = plansIndex.plans.find((p) => p.id === plansIndex.active_plan_id);
+        if (activePlan) {
+          activePlan.name = trimmed;
+          renderPlansSwitcher();
+        }
+      }
       renderSweepTitle(trimmed);
       persistStudyData();
       updatePomodoroUI();
@@ -1489,6 +1667,62 @@
       showToast(`Pasta aberta: ${data.path || "Folio"}`, "success", 3800);
     } catch (error) {
       showToast(`Não foi possível abrir a pasta: ${error.message}`, "error", 5000);
+    }
+  }
+
+  function showAgentInstallCallout(context, data) {
+    const label = data.label || getActiveAgentProfile().name;
+    const installUrl = data.install_url || getActiveAgentProfile().installUrl;
+    const title = `${label} não foi encontrado neste computador`;
+    const body =
+      `Instale ${label} (ou escolha outro agente em ⚙) e clique novamente — ` +
+      "ou abra a pasta do Folio manualmente.";
+
+    if (context === "settings" && els.settingsAgentCallout) {
+      els.settingsAgentCalloutTitle.textContent = title;
+      els.settingsAgentCalloutBody.textContent = body;
+      els.settingsAgentInstallLink.href = installUrl;
+      els.settingsAgentInstallLink.textContent = `Instalar ${label} ↗`;
+      els.settingsAgentCallout.classList.remove("hidden");
+    } else if (els.tutorialAgentCallout) {
+      els.tutorialAgentCalloutTitle.textContent = title;
+      els.tutorialAgentCalloutBody.textContent = body;
+      els.tutorialAgentInstallLink.href = installUrl;
+      els.tutorialAgentInstallLink.textContent = `Instalar ${label} ↗`;
+      els.tutorialAgentCallout.classList.remove("hidden");
+    }
+  }
+
+  async function openPreferredAgent(context = "tutorial") {
+    if (els.tutorialAgentCallout) els.tutorialAgentCallout.classList.add("hidden");
+    if (els.settingsAgentCallout) els.settingsAgentCallout.classList.add("hidden");
+
+    try {
+      const res = await fetch("/api/open-agent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ agent: prefs.preferredAgent }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+
+      if (data.status === "not_found") {
+        showAgentInstallCallout(context, data);
+        showToast(
+          `${data.label || "Agente"} não encontrado — veja o link de instalação ou abra a pasta.`,
+          "warning",
+          4600
+        );
+        return;
+      }
+
+      showToast(
+        `${data.tool || data.label} aberto na pasta do Folio! Regras de segurança carregadas automaticamente.`,
+        "success",
+        4600
+      );
+    } catch (error) {
+      showToast(`Não foi possível abrir o agente: ${error.message}`, "error", 5000);
     }
   }
 
@@ -1607,7 +1841,7 @@
   async function copyAntigravityCommand() {
     try {
       await copyTextToClipboard(ANTIGRAVITY_COMMAND);
-      showToast("Comando Antigravity copiado!", "success");
+      showToast(`${getActiveAgentProfile().cmdLabel} copiado!`, "success");
     } catch (error) {
       showToast(`Erro ao copiar comando: ${error.message}`, "error");
     }
@@ -2502,7 +2736,6 @@
     els.btnCopyContext.addEventListener("click", copySessionContext);
     els.btnCopyAntigravity.addEventListener("click", copyAntigravityCommand);
     els.btnGenerateMd.addEventListener("click", triggerGenerateMdApi);
-    els.btnOpenGuide.addEventListener("click", openGuideModal);
     els.btnOpenTutorial.addEventListener("click", openTutorialModal);
 
     // Tutorial modal bindings (persist checkbox immediately on toggle and on close/Esc)
@@ -2518,6 +2751,25 @@
       closeTutorialModal();
       openGuideModal();
     });
+    if (els.btnTutorialOpenAgent) {
+      els.btnTutorialOpenAgent.addEventListener("click", () => openPreferredAgent("tutorial"));
+    }
+    if (els.btnTutorialCalloutSettings) {
+      els.btnTutorialCalloutSettings.addEventListener("click", () => {
+        closeTutorialModal();
+        els.btnOpenSettings.click();
+      });
+    }
+    if (els.btnCopyFirstPrompt) {
+      els.btnCopyFirstPrompt.addEventListener("click", async () => {
+        try {
+          await copyTextToClipboard(FIRST_AGENT_PROMPT);
+          showToast("1º comando de apresentação copiado!", "success");
+        } catch (error) {
+          showToast(`Erro ao copiar comando: ${error.message}`, "error");
+        }
+      });
+    }
     document.querySelectorAll("[data-tutorial-tab]").forEach((btn) => {
       btn.addEventListener("click", () => setTutorialTab(btn.dataset.tutorialTab));
     });
@@ -2533,28 +2785,46 @@
     });
 
     els.btnOpenSettings.addEventListener("click", () => {
-      if (studyData) els.settingsProjectName.value = studyData.meta.project_name;
       els.settingsApiKeyInput.value = "";
+      if (els.settingsAgentCallout) els.settingsAgentCallout.classList.add("hidden");
       refreshApiKeyStatus();
       els.settingsModal.showModal();
     });
+    if (els.settingsApiProviderSelect) {
+      els.settingsApiProviderSelect.addEventListener("change", () => {
+        els.settingsApiKeyInput.value = "";
+        refreshApiKeyStatus(els.settingsApiProviderSelect.value);
+      });
+    }
     els.btnSaveApiKey.addEventListener("click", () => saveApiKeyFromSettings(false));
     els.btnClearApiKey.addEventListener("click", () => saveApiKeyFromSettings(true));
     els.btnCloseSettings.addEventListener("click", () => els.settingsModal.close());
-    els.btnSaveSettings.addEventListener("click", () => {
-      commitProjectName(els.settingsProjectName.value);
-      els.settingsModal.close();
-    });
+    els.btnSaveSettings.addEventListener("click", () => els.settingsModal.close());
     els.btnSettingsOpenGuide.addEventListener("click", () => {
       els.settingsModal.close();
       openGuideModal();
     });
+    if (els.btnSettingsOpenAgent) {
+      els.btnSettingsOpenAgent.addEventListener("click", () => openPreferredAgent("settings"));
+    }
+    if (els.btnSettingsCalloutFolder) {
+      els.btnSettingsCalloutFolder.addEventListener("click", openProjectFolderInOS);
+    }
     els.btnOpenProjectFolder.addEventListener("click", openProjectFolderInOS);
     if (els.btnTutorialOpenFolder) {
       els.btnTutorialOpenFolder.addEventListener("click", openProjectFolderInOS);
     }
 
-    // Appearance controls inside Settings modal
+    // Appearance & AI agent controls inside Settings modal
+    document.querySelectorAll("[data-set-agent]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        prefs.preferredAgent = btn.dataset.setAgent;
+        if (els.settingsAgentCallout) els.settingsAgentCallout.classList.add("hidden");
+        if (els.tutorialAgentCallout) els.tutorialAgentCallout.classList.add("hidden");
+        applyPreferences(true);
+        showToast(`Agente preferido: ${getActiveAgentProfile().name}`, "info", 2400);
+      });
+    });
     document.querySelectorAll("[data-set-palette]").forEach((btn) => {
       btn.addEventListener("click", () => {
         prefs.palette = btn.dataset.setPalette;

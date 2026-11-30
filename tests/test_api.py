@@ -87,6 +87,11 @@ def isolated_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Te
     monkeypatch.setattr(main, "ENV_FILE", env_file)
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     monkeypatch.delenv("GEMINI_MODEL", raising=False)
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("ANTHROPIC_MODEL", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("OPENAI_MODEL", raising=False)
+    monkeypatch.delenv("AI_SUMMARY_PROVIDER", raising=False)
 
     return TestClient(main.app), tmp_path
 
@@ -405,3 +410,127 @@ def test_ui_preferences_persist_tutorial_dismissed(
     reloaded = client.get("/api/settings/ui").json()
     assert reloaded["tutorial_dismissed"] is True
     assert reloaded["palette"] == "botanico"
+    assert reloaded["preferred_agent"] == "antigravity"
+
+    updated_agent = client.post(
+        "/api/settings/ui",
+        json={
+            "palette": "botanico",
+            "mode": "dark",
+            "glass": "liquid",
+            "motion": True,
+            "tutorial_dismissed": True,
+            "preferred_agent": "claude",
+        },
+    )
+    assert updated_agent.status_code == 200
+    assert updated_agent.json()["preferred_agent"] == "claude"
+    assert client.get("/api/settings/ui").json()["preferred_agent"] == "claude"
+
+
+def test_open_agent_handles_found_and_not_found(
+    isolated_client: tuple[TestClient, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """POST /api/open-agent should launch a detected agent or return a friendly not_found payload."""
+    client, _ = isolated_client
+
+    monkeypatch.setattr(main, "_find_agent_command", lambda agent, ws: None)
+    missing = client.post("/api/open-agent", json={"agent": "claude"})
+    assert missing.status_code == 200
+    body = missing.json()
+    assert body["status"] == "not_found"
+    assert body["agent"] == "claude"
+    assert body["install_url"].startswith("https://")
+
+    launched: list[list[str]] = []
+    monkeypatch.setattr(
+        main,
+        "_find_agent_command",
+        lambda agent, ws: ("Google Antigravity", ["antigravity", str(ws)], False),
+    )
+    monkeypatch.setattr(
+        main,
+        "_launch_agent_process",
+        lambda argv, ws, needs_console: launched.append(argv),
+    )
+    opened = client.post("/api/open-antigravity")
+    assert opened.status_code == 200
+    assert opened.json()["status"] == "opened"
+    assert len(launched) == 1
+    assert launched[0][0] == "antigravity"
+
+
+def test_multi_provider_api_key_isolation_and_generation(
+    isolated_client: tuple[TestClient, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Summary API should support switching between Gemini, Claude, and OpenAI without losing keys."""
+    client, tmp_path = isolated_client
+
+    # Configure Claude key and verify it isolates cleanly from Gemini
+    saved_claude = client.post(
+        "/api/settings/api-key",
+        json={"provider": "claude", "api_key": "sk-ant-demo-key-4321", "model": "claude-haiku-4-5"},
+    )
+    assert saved_claude.status_code == 200
+    body = saved_claude.json()
+    assert body["provider"] == "claude"
+    assert body["configured"] is True
+    assert body["masked"] == "sk-a••••4321"
+    assert body["providers_configured"]["claude"] is True
+    assert body["providers_configured"]["gemini"] is False
+
+    # Mock Anthropic HTTPS response and trigger /api/generate-md
+    monkeypatch.setattr(
+        md_generator,
+        "_post_json_http",
+        lambda url, headers, payload: {
+            "content": [{"type": "text", "text": "# Progresso de Estudos — Claude\n"}]
+        },
+    )
+    gen_claude = client.post("/api/generate-md")
+    assert gen_claude.status_code == 200
+    assert "Claude" in gen_claude.json()["content"]
+
+    # Switch to OpenAI and verify Claude key stays configured in providers_configured
+    saved_openai = client.post(
+        "/api/settings/api-key",
+        json={"provider": "openai", "api_key": "sk-proj-demo-key-7788", "model": "gpt-4.1-mini"},
+    )
+    assert saved_openai.status_code == 200
+    assert saved_openai.json()["provider"] == "openai"
+    assert saved_openai.json()["providers_configured"]["claude"] is True
+    assert saved_openai.json()["providers_configured"]["openai"] is True
+
+    monkeypatch.setattr(
+        md_generator,
+        "_post_json_http",
+        lambda url, headers, payload: {"output_text": "# Progresso de Estudos — OpenAI\n"},
+    )
+    gen_openai = client.post("/api/generate-md")
+    assert gen_openai.status_code == 200
+    assert "OpenAI" in (tmp_path / "docs" / "PROGRESSO_ESTUDOS.md").read_text(encoding="utf-8")
+
+
+def test_plan_name_syncs_bidirectionally(isolated_client: tuple[TestClient, Path]) -> None:
+    """Renaming the active plan via PATCH /api/plans or POST /api/data should keep both in sync."""
+    client, _ = isolated_client
+
+    plans = client.get("/api/plans").json()
+    active_id = plans["active_plan_id"]
+
+    patched = client.patch(f"/api/plans/{active_id}", json={"name": "Biologia Molecular"})
+    assert patched.status_code == 200
+    assert client.get("/api/data").json()["meta"]["project_name"] == "Biologia Molecular"
+
+    updated_data = client.get("/api/data").json()
+    updated_data["meta"]["project_name"] = "Biologia Celular"
+    assert client.post("/api/data", json=updated_data).status_code == 200
+    assert client.get("/api/plans").json()["plans"][0]["name"] == "Biologia Celular"
+
+
+def test_ai_safety_rule_files_exist() -> None:
+    """Repository should ship auto-discovered AI operator safety rules protecting code and design."""
+    repo_root = Path(__file__).resolve().parent.parent
+    for rel in ("AGENT_RULES.md", "AGENTS.md", "CLAUDE.md", ".agents/rules/folio-operator.md"):
+        content = (repo_root / rel).read_text(encoding="utf-8")
+        assert "AGENT_RULES.md" in content or "Fronteira de Segurança" in content

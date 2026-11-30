@@ -7,7 +7,7 @@
   <link rel="icon" type="image/svg+xml" href="/static/icon.svg" />
   <link rel="manifest" href="/static/manifest.json" />
   <meta name="theme-color" content="#e34b22" />
-  <link rel="stylesheet" href="/static/styles.css?v=2" />
+  <link rel="stylesheet" href="/static/styles.css?v=4" />
 </head>
 <body class="motion-enabled">
   <!-- Anchored ambient color field behind frosted liquid-glass surfaces -->
@@ -72,7 +72,7 @@
             id="btn-copy-context"
             class="glass-btn glass-btn--primary"
             type="button"
-            title="Copia o resumo macro + janela ativa (ontem, hoje, amanhã), notas das tarefas e dúvidas para colar no NotebookLM/Gemini"
+            title="Copia seu resumo de progresso, tarefas recentes, notas (💬) e dúvidas para colar no NotebookLM, Gemini, Claude ou ChatGPT"
           >
             Contexto da Sessão
           </button>
@@ -80,32 +80,24 @@
             id="btn-copy-antigravity"
             class="glass-btn"
             type="button"
-            title="Copia o comando padrão para o Google Antigravity atualizar o repositório"
+            title="Copia o comando pronto para o seu agente de IA atualizar os relatórios do Folio"
           >
             Comando Antigravity
           </button>
           <button
             id="btn-generate-md"
-            class="glass-btn"
+            class="glass-btn hidden"
             type="button"
-            title="Atualiza seu relatório de progresso usando a Gemini API"
+            title="Atualiza seu resumo de progresso em 1 clique usando a API configurada em ⚙"
           >
-            Atualizar MD (API)
-          </button>
-          <button
-            id="btn-open-guide"
-            class="glass-btn"
-            type="button"
-            title="Visualizar e copiar o guia para ensinar o NotebookLM ou outra IA a trabalhar com o Folio"
-          >
-            Guia para IA
+            Atualizar Resumo (API)
           </button>
           <button
             id="btn-open-tutorial"
             class="glass-btn glass-btn--icon"
             type="button"
-            aria-label="Abrir tutorial de uso do Folio"
-            title="Tutorial de uso (funcionalidades, NotebookLM e Antigravity)"
+            aria-label="Abrir guia de uso e boas-vindas do Folio"
+            title="Como funciona o Folio, Tutor (NotebookLM) e Agentes de IA"
           >
             ?
           </button>
@@ -113,8 +105,8 @@
             id="btn-open-settings"
             class="glass-btn glass-btn--icon"
             type="button"
-            aria-label="Abrir configurações de tema e aparência"
-            title="Configurações (paletas, tema claro/escuro, vidro e API)"
+            aria-label="Abrir configurações de tema e IA"
+            title="Configurações (paletas, claro/escuro, agente de IA e API opcional)"
           >
             ⚙
           </button>
@@ -154,7 +146,7 @@
             <option value="">Modo livre (sem tarefa)</option>
           </select>
 
-          <label class="duration-pill" title="Duração do bloco de foco em minutos (salva no JSON)">
+          <label class="duration-pill" title="Duração do bloco de foco em minutos (salva no plano)">
             <input
               id="pomodoro-minutes-input"
               class="duration-input"
@@ -170,7 +162,7 @@
 
         <div class="pomo-body">
           <!-- Circular SVG progress dial -->
-          <div class="ring-wrap">
+          <div id="pomodoro-ring-wrap" class="ring-wrap">
             <svg class="ring-svg" viewBox="0 0 160 160" aria-hidden="true">
               <circle class="ring-track" cx="80" cy="80" r="68"></circle>
               <circle id="pomodoro-ring-fill" class="ring-fill" cx="80" cy="80" r="68"></circle>
@@ -491,35 +483,63 @@
           </div>
         </div>
 
-        <label class="form-field">
-          <span>Título exibido no cabeçalho</span>
-          <input id="settings-project-name" class="glass-input" type="text" placeholder="Plano de Estudos" />
-        </label>
+        <!-- Preferred local AI operator agent -->
+        <div class="settings-block">
+          <span class="settings-label">Agente de IA Preferido (Operador do Plano)</span>
+          <div class="segmented-pill segmented-pill--full" role="group" aria-label="Escolher agente de IA preferido">
+            <button class="seg-btn is-active" data-set-agent="antigravity" type="button">Antigravity</button>
+            <button class="seg-btn" data-set-agent="claude" type="button">Claude Code</button>
+            <button class="seg-btn" data-set-agent="cursor" type="button">Cursor</button>
+            <button class="seg-btn" data-set-agent="codex" type="button">Codex</button>
+          </div>
+          <p class="api-settings-help">
+            Adapta os botões do Folio para a IA que você já usa. Todos recebem trava automática (<code>AGENTS.md</code> / <code>CLAUDE.md</code>) para nunca alterar o design do app.
+          </p>
+        </div>
 
-        <!-- Optional Gemini API configuration (saved locally to .env) -->
+        <!-- Inline fallback notice shown only if chosen agent is not detected -->
+        <div id="settings-agent-callout" class="agent-callout hidden" role="status">
+          <div class="agent-callout__text">
+            <strong id="settings-agent-callout-title">Agente não encontrado neste computador</strong>
+            <span id="settings-agent-callout-body">Instale em 1 minuto e tente novamente — ou abra a pasta manualmente.</span>
+          </div>
+          <div class="agent-callout__actions">
+            <a id="settings-agent-install-link" class="glass-btn glass-btn--primary glass-btn--xs" href="https://antigravity.google" target="_blank" rel="noopener noreferrer">
+              Baixar / Instalar ↗
+            </a>
+            <button id="btn-settings-callout-folder" class="glass-btn glass-btn--xs" type="button">
+              Abrir pasta
+            </button>
+          </div>
+        </div>
+
+        <!-- Optional Summary API configuration (multi-provider, saved locally to .env) -->
         <div class="settings-block api-settings-card">
           <div class="api-settings-head">
-            <span class="settings-label">Gemini API (Opcional · Nível Gratuito)</span>
+            <span class="settings-label">API de Resumo (Opcional)</span>
             <span id="api-key-status-badge" class="save-badge save-badge--saving">Verificando...</span>
           </div>
           <p class="api-settings-help">
-            Usada apenas no botão <strong>Atualizar MD (API)</strong>. Crie sua chave gratuita em
-            <a href="https://aistudio.google.com/api-keys" target="_blank" rel="noopener noreferrer">Google AI Studio</a>
-            (salva apenas no seu computador).
+            Atalho de 1 clique para atualizar apenas o resumo de progresso (não altera tarefas). O botão
+            <strong>Atualizar Resumo (API)</strong> só aparece no topo quando uma chave está salva. Crie em
+            <a id="api-provider-link" href="https://aistudio.google.com/api-keys" target="_blank" rel="noopener noreferrer">Google AI Studio</a>.
           </p>
-          <div class="api-settings-row">
+          <div class="api-provider-row">
+            <select id="settings-api-provider-select" class="glass-select" aria-label="Provedor da API de Resumo">
+              <option value="gemini">Google Gemini (Nível Gratuito)</option>
+              <option value="claude">Anthropic Claude</option>
+              <option value="openai">OpenAI (ChatGPT)</option>
+            </select>
+            <select id="settings-api-model-select" class="glass-select api-model-select" aria-label="Modelo da API"></select>
+          </div>
+          <div class="api-settings-row api-settings-row--single">
             <input
               id="settings-api-key-input"
               class="glass-input"
               type="password"
               autocomplete="off"
-              placeholder="Cole sua GEMINI_API_KEY (deixe vazio para manter atual)"
+              placeholder="Cole sua GEMINI_API_KEY (salva apenas no seu computador)"
             />
-            <select id="settings-api-model-select" class="glass-select api-model-select" aria-label="Modelo Gemini">
-              <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (recomendado)</option>
-              <option value="gemini-4-hydrogen">gemini-4-hydrogen</option>
-              <option value="gemini-3.1-flash-lite">gemini-3.1-flash-lite</option>
-            </select>
           </div>
           <div class="api-settings-actions">
             <button id="btn-save-api-key" class="glass-btn glass-btn--primary glass-btn--sm" type="button">
@@ -535,15 +555,18 @@
       <div class="modal-footer">
         <div class="modal-footer-left">
           <button id="btn-settings-open-guide" class="glass-btn glass-btn--sm" type="button">
-            Abrir Guia para IA
+            Guia para IA
+          </button>
+          <button id="btn-settings-open-agent" class="glass-btn glass-btn--sm" type="button">
+            Abrir no Antigravity
           </button>
           <button
             id="btn-open-project-folder"
             class="glass-btn glass-btn--sm"
             type="button"
-            title="Abre a pasta do Folio no Explorador de Arquivos para abrir no Antigravity"
+            title="Abre a pasta do Folio no Explorador de Arquivos"
           >
-            Abrir pasta do Folio
+            Abrir pasta
           </button>
         </div>
         <div class="modal-footer-right">
@@ -708,14 +731,14 @@
     </div>
   </dialog>
 
-  <!-- Interactive Tutorial Modal (opens on first launch + accessible anytime via '?' button) -->
+  <!-- Interactive Welcome & Workflow Modal (opens on first launch + accessible anytime via '?' button) -->
   <dialog id="tutorial-modal" class="modal modal--wide">
     <div class="modal-card glass-panel">
       <div class="modal-header">
         <div>
           <h2>Bem-vindo ao Folio</h2>
           <p class="modal-subtitle">
-            Use do seu jeito — como planner pessoal ou integrado ao NotebookLM, Gemini e Antigravity.
+            Comece simples e ative recursos de IA só quando quiser — sem precisar saber programar.
           </p>
         </div>
         <button id="btn-close-tutorial" class="glass-btn glass-btn--icon glass-btn--sm" type="button" aria-label="Fechar">✕</button>
@@ -723,94 +746,128 @@
 
       <div class="modal-body">
         <div class="segmented-pill tutorial-tabs" role="tablist" aria-label="Etapas do tutorial">
-          <button class="seg-btn is-active" data-tutorial-tab="features" type="button">1. Funcionalidades</button>
-          <button class="seg-btn" data-tutorial-tab="notebooklm" type="button">2. Com NotebookLM / IA</button>
-          <button class="seg-btn" data-tutorial-tab="antigravity" type="button">3. Com Antigravity</button>
+          <button class="seg-btn is-active" data-tutorial-tab="features" type="button">1. Como funciona</button>
+          <button class="seg-btn" data-tutorial-tab="notebooklm" type="button">2. Estudar com Tutor</button>
+          <button class="seg-btn" data-tutorial-tab="antigravity" type="button">3. Atualizar com Agente</button>
         </div>
 
         <div class="tutorial-panes-stack">
-          <!-- Tab 1: Core Features -->
+          <!-- Tab 1: Overview & Role Separation -->
           <div class="tutorial-pane is-active" data-tutorial-pane="features">
             <div class="tutorial-grid">
               <div class="tutorial-card">
-                <span class="tutorial-badge">PLANOS</span>
-                <strong>Múltiplos Planos de Estudos</strong>
-                <p>Use o seletor <em>Plano ativo</em> no topo para separar matérias, projetos ou concursos. Cada plano guarda suas próprias tarefas, referências e progresso.</p>
+                <span class="tutorial-badge">NÍVEL 1 · SÓ O APP</span>
+                <strong>Folio (seu painel diário)</strong>
+                <p>Separe assuntos em <strong>Planos</strong>, avance tarefas com 1 clique, anote dúvidas (<code>💬</code>), acompanhe <strong>Referências &amp; Metas</strong> e use o <strong>Pomodoro</strong> com <strong>tempo extra (+MM:SS)</strong> quando entrar no ritmo.</p>
               </div>
               <div class="tutorial-card">
-                <span class="tutorial-badge">ROTINA</span>
-                <strong>Cronograma & Notas por Tarefa</strong>
-                <p>Clique na tag de status para avançar (Pendente → Em progresso → Concluída), arraste pelo <code>⋮⋮</code> entre dias, use <strong>Empurrar pendências</strong> e adicione notas (<code>💬</code>).</p>
+                <span class="tutorial-badge">NÍVEL 2 · ESTUDO</span>
+                <strong>Tutor de IA (NotebookLM / Gemini / Claude)</strong>
+                <p><strong>Estuda com você:</strong> lê seus PDFs e anotações, faz perguntas de revisão ativa, tira dúvidas e gera um diagnóstico estruturado ao final da sessão.</p>
               </div>
               <div class="tutorial-card">
-                <span class="tutorial-badge">FOCO</span>
-                <strong>Pomodoro + Modo Livre</strong>
-                <p>Clique em <strong>Focar</strong> numa tarefa para somar minutos automaticamente — ou clique novamente em <strong>Em foco</strong> para usar o Pomodoro livre sem tarefa vinculada.</p>
+                <span class="tutorial-badge">NÍVEL 3 · AUTOMAÇÃO</span>
+                <strong>Agente Operador (Antigravity / Claude / Cursor)</strong>
+                <p><strong>Organiza o Folio por você:</strong> lê o diagnóstico do Tutor e atualiza tarefas, datas, leituras e relatórios sozinho — com trava automática para nunca mexer no visual do app.</p>
               </div>
               <div class="tutorial-card">
-                <span class="tutorial-badge">EXTRAS</span>
-                <strong>Referências, Metas & Temas (⚙)</strong>
-                <p>Na aba <strong>Referências & Metas</strong> acompanhe leituras, critérios e dúvidas. Em <strong>⚙</strong> troque entre as 4 paletas, Modo Claro/Escuro e configure a Gemini API gratuita.</p>
+                <span class="tutorial-badge">OPCIONAL · EM ⚙</span>
+                <strong>API de Resumo (atalho 1 clique)</strong>
+                <p>Só aparece no topo se você salvar uma chave (Gemini gratuita, Claude ou OpenAI) em <strong>⚙</strong>. Serve apenas para reescrever o resumo de progresso sem abrir um agente <em>(não altera tarefas)</em>.</p>
               </div>
             </div>
           </div>
 
-          <!-- Tab 2: NotebookLM / AI Tutor -->
+          <!-- Tab 2: Study with AI Tutor -->
           <div class="tutorial-pane" data-tutorial-pane="notebooklm">
             <div class="tutorial-steps-grid">
               <div class="tutorial-card tutorial-card--step">
                 <span class="tutorial-step-num">01</span>
-                <strong>Configure 1 única vez</strong>
-                <p>Clique em <strong>Guia para IA</strong> no topo, copie o texto e adicione como fonte no seu caderno do NotebookLM (ou cole no início de uma conversa no Gemini/ChatGPT).</p>
+                <strong>Ensine o Tutor</strong>
+                <p>No <strong>NotebookLM</strong>, suba o Guia <strong>1 única vez</strong> como fonte do caderno. No <strong>Gemini, Claude ou ChatGPT</strong>, cole o Guia na 1ª mensagem de cada chat novo para ativar o modo tutor.</p>
+                <div class="tutorial-inline-actions">
+                  <button id="btn-tutorial-open-guide" class="glass-btn glass-btn--primary glass-btn--xs" type="button">
+                    Abrir Guia para IA
+                  </button>
+                </div>
               </div>
               <div class="tutorial-card tutorial-card--step">
                 <span class="tutorial-step-num">02</span>
                 <strong>Comece com contexto real</strong>
-                <p>Antes de estudar, clique em <strong>Contexto da Sessão</strong> e cole na IA. Ela recebe seu progresso, tarefas recentes, notas (<code>💬</code>), leituras em andamento e dúvidas abertas.</p>
+                <p>Antes de cada estudo, clique em <strong>Contexto da Sessão</strong> no topo e cole no chat do Tutor. Ele recebe seu progresso, tarefas recentes, notas (<code>💬</code>), leituras em andamento e dúvidas abertas.</p>
               </div>
               <div class="tutorial-card tutorial-card--step">
                 <span class="tutorial-step-num">03</span>
-                <strong>Receba o plano atualizado</strong>
-                <p>Ao encerrar o estudo, a IA devolve um resumo estruturado dizendo o que concluir, reagendar, criar, arquivar e quais novas leituras ou critérios adicionar.</p>
+                <strong>Encerre com o diagnóstico</strong>
+                <p>No fim da sessão, peça o resumo de fechamento. O Tutor devolve um bloco pronto dizendo o que concluir, reagendar, criar e quais novas leituras ou metas atualizar.</p>
               </div>
             </div>
           </div>
 
-          <!-- Tab 3: Antigravity from scratch -->
+          <!-- Tab 3: Update Plan with AI Agent -->
           <div class="tutorial-pane" data-tutorial-pane="antigravity">
             <div class="tutorial-steps-grid">
               <div class="tutorial-card tutorial-card--step">
                 <span class="tutorial-step-num">01</span>
-                <strong>Abra a pasta do Folio</strong>
-                <p>Mesmo em um Antigravity aberto do zero, você não precisa explicar o app: basta abrir a pasta onde o Folio está instalado e ele lê as instruções internas automaticamente.</p>
-                <button id="btn-tutorial-open-folder" class="glass-btn glass-btn--xs" type="button" style="align-self:flex-start;margin-top:6px;">
-                  Abrir pasta do Folio
-                </button>
+                <strong>Abra no seu agente</strong>
+                <p>Clique abaixo para abrir o agente já na pasta dos seus planos (troque em <strong>⚙</strong> entre Antigravity, Claude Code, Cursor ou Codex). Ele carrega a trava de segurança sozinho e <strong>nunca altera o design</strong>.</p>
+                <div class="tutorial-inline-actions">
+                  <button id="btn-tutorial-open-agent" class="glass-btn glass-btn--primary glass-btn--xs" type="button">
+                    Abrir no Antigravity
+                  </button>
+                  <button id="btn-tutorial-open-folder" class="glass-btn glass-btn--xs" type="button">
+                    Abrir pasta
+                  </button>
+                </div>
               </div>
               <div class="tutorial-card tutorial-card--step">
                 <span class="tutorial-step-num">02</span>
-                <strong>Cole o resumo da sessão</strong>
-                <p>Cole o resumo gerado pelo NotebookLM (ou use o botão <strong>Comando Antigravity</strong> quando só quiser atualizar os relatórios). O agente organiza tarefas, referências e metas sozinho.</p>
+                <strong>Cole o diagnóstico ou peça</strong>
+                <p>Cole o resumo gerado pelo Tutor — ou escreva em português normal (ex.: <em>"crie um plano de 2 semanas para..."</em>). Para atualizar só os relatórios, use o botão de comando no topo.</p>
               </div>
               <div class="tutorial-card tutorial-card--step">
                 <span class="tutorial-step-num">03</span>
                 <strong>Sincronize com 1 clique</strong>
-                <p>Ao voltar para a janela do Folio, aparece automaticamente o aviso <strong>"Atualização detectada"</strong> — basta clicar em <strong>Atualizar agora</strong>, sem precisar reiniciar o app.</p>
+                <p>Assim que o agente salvar, aparece aqui embaixo o aviso <strong>"Atualização detectada"</strong> — clique em <strong>Atualizar agora</strong> e tudo atualiza na hora, sem reiniciar.</p>
               </div>
+            </div>
+
+            <div id="tutorial-agent-callout" class="agent-callout hidden" role="status">
+              <div class="agent-callout__text">
+                <strong id="tutorial-agent-callout-title">Agente não encontrado neste computador</strong>
+                <span id="tutorial-agent-callout-body">Instale em 1 minuto e clique novamente — ou abra a pasta manualmente para usar outro agente.</span>
+              </div>
+              <div class="agent-callout__actions">
+                <a id="tutorial-agent-install-link" class="glass-btn glass-btn--primary glass-btn--xs" href="https://antigravity.google" target="_blank" rel="noopener noreferrer">
+                  Baixar / Instalar ↗
+                </a>
+                <button id="btn-tutorial-callout-settings" class="glass-btn glass-btn--xs" type="button">
+                  Trocar IA em ⚙
+                </button>
+              </div>
+            </div>
+
+            <div class="tutorial-prompt-strip">
+              <span>Abrindo pela 1ª vez ou usando outro agente?</span>
+              <button id="btn-copy-first-prompt" class="glass-btn glass-btn--xs" type="button">
+                Copiar 1º comando de apresentação
+              </button>
             </div>
           </div>
         </div>
       </div>
 
       <div class="modal-footer">
-        <label class="tutorial-dismiss-check">
-          <input id="tutorial-dont-show-checkbox" type="checkbox" />
-          <span>Não mostrar novamente ao abrir</span>
-        </label>
+        <div class="tutorial-footer-left">
+          <label class="tutorial-dismiss-check">
+            <input id="tutorial-dont-show-checkbox" type="checkbox" />
+            <span>Não mostrar novamente ao abrir</span>
+          </label>
+          <span class="tutorial-reopen-hint">
+            Você pode reabrir esta janela quando quiser clicando em <kbd>?</kbd> no topo.
+          </span>
+        </div>
         <div class="modal-footer-right">
-          <button id="btn-tutorial-open-guide" class="glass-btn glass-btn--sm" type="button">
-            Abrir Guia para IA
-          </button>
           <button id="btn-done-tutorial" class="glass-btn glass-btn--primary glass-btn--sm" type="button">
             Entendi, vamos lá!
           </button>
@@ -838,6 +895,6 @@
   <!-- Toast notifications container -->
   <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
 
-  <script src="/static/app.js?v=2" defer></script>
+  <script src="/static/app.js?v=3" defer></script>
 </body>
 </html>

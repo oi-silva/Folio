@@ -46,28 +46,28 @@ def build_starter_study_data(project_name: str = "Bem-vindo ao Folio") -> dict[s
             {
                 "date": today,
                 "hidden": False,
-                "comments": "Aqui ficam suas anotações e travas do dia. Tudo é salvo automaticamente em JSON sem precisar clicar em salvar.",
+                "comments": "Aqui ficam suas anotações e travas do dia. Tudo é salvo automaticamente no seu computador.",
                 "tasks": [
                     {
                         "id": "t-003",
-                        "title": "Testar o Pomodoro em foco ou em Modo Livre",
-                        "description": "Clique em 'Focar' para vincular esta tarefa ao Pomodoro (clique de novo em 'Em foco' para voltar ao Modo Livre).",
+                        "title": "Testar o Pomodoro (em foco, modo livre ou tempo extra +MM:SS)",
+                        "description": "Clique em 'Focar' para vincular esta tarefa ao Pomodoro. Se passar da meta em 00:00, o relógio continua contando tempo extra (+00:01...) e soma tudo ao finalizar!",
                         "comments": "",
                         "status": "in_progress",
                         "time_spent_minutes": 10,
                     },
                     {
                         "id": "t-004",
-                        "title": "Personalizar tema e API do Gemini na engrenagem (⚙)",
-                        "description": "Abra ⚙ no topo para testar as 4 paletas, Modo Escuro, Liquid Glass e (opcional) colar sua chave gratuita da Gemini API.",
+                        "title": "Escolher seu tema e sua IA favorita na engrenagem (⚙)",
+                        "description": "Abra ⚙ no topo para testar as 4 paletas, Modo Escuro, escolher seu agente preferido (Antigravity, Claude Code, Cursor ou Codex) e opcionalmente ativar a API de resumo.",
                         "comments": "",
                         "status": "pending",
                         "time_spent_minutes": 0,
                     },
                     {
                         "id": "t-005",
-                        "title": "Copiar contexto para o NotebookLM ou outra IA",
-                        "description": "Use 'Guia para IA' para ensinar o NotebookLM e 'Contexto da Sessão' no início de cada estudo.",
+                        "title": "Copiar contexto para o NotebookLM, Gemini, Claude ou ChatGPT",
+                        "description": "Use 'Contexto da Sessão' no topo antes de estudar e abra '?' quando quiser copiar o Guia para IA ou conectar seu agente.",
                         "comments": "",
                         "status": "pending",
                         "time_spent_minutes": 0,
@@ -113,7 +113,7 @@ def build_starter_references_data() -> dict[str, Any]:
         "criteria": [
             {
                 "id": "c-001",
-                "title": "Testei alternar entre Cronograma Diário e a aba Papers, Critérios & Leituras",
+                "title": "Testei alternar entre Cronograma Diário e a aba Referências & Metas",
                 "done": False,
             },
             {
@@ -155,10 +155,10 @@ def build_starter_progress_md(project_name: str = "Bem-vindo ao Folio") -> str:
         "## 2. Tópicos Concluídos\n"
         f"- **[{yesterday}] Conhecer o ciclo de status (clique na tag ao lado)** (`15m`) — Tarefa modelo demonstrando conclusão e notas por tarefa.\n\n"
         "## 3. Pendências e Gargalos\n"
-        f"- **[{yesterday}] Testar 'Empurrar pendências' ou arrastar esta tarefa** (`pending`, `0m` gastos) — Pronta para testar o rollover para Hoje.\n"
-        f"- **[{today}] Testar o Pomodoro em foco ou em Modo Livre** (`in_progress`, `10m` gastos) — Em andamento.\n"
-        f"- **[{today}] Personalizar tema e API do Gemini na engrenagem (⚙)** (`pending`, `0m` gastos) — Pendente.\n"
-        f"- **[{today}] Copiar contexto para o NotebookLM ou outra IA** (`pending`, `0m` gastos) — Pendente.\n"
+        f"- **[{yesterday}] Testar 'Empurrar pendências' ou arrastar esta tarefa** (`pending`, `0m` gastos) — Pronta para testar o envio de pendências para Hoje.\n"
+        f"- **[{today}] Testar o Pomodoro (em foco, modo livre ou tempo extra +MM:SS)** (`in_progress`, `10m` gastos) — Em andamento.\n"
+        f"- **[{today}] Escolher seu tema e sua IA favorita na engrenagem (⚙)** (`pending`, `0m` gastos) — Pendente.\n"
+        f"- **[{today}] Copiar contexto para o NotebookLM, Gemini, Claude ou ChatGPT** (`pending`, `0m` gastos) — Pendente.\n"
         f"- **[{tomorrow}] Criar seu primeiro plano real de estudos** (`pending`, `0m` gastos) — Planejada para amanhã.\n\n"
         "## 4. Dificuldades Recorrentes\n"
         "Nenhuma dificuldade registrada até o momento.\n\n"

@@ -83,9 +83,9 @@ Mesmo se você nunca usou IA por linha de comando, o Folio já inclui arquivos d
 2. **Cole o diagnóstico gerado pelo Tutor** (ou peça em português normal, como *"crie um plano de 2 semanas para..."*).
 3. **Sincronize com 1 clique no Folio:** ao voltar para a janela do Folio, aparece automaticamente o aviso **"Atualização detectada"** — clique em **Atualizar agora**, sem precisar reiniciar o app.
 
-### Prompt manual (quando você estudou sem o NotebookLM e só quer atualizar relatórios)
-Clique no botão **`Comando Antigravity`** no topo do Folio e cole no Antigravity. Ele copia:
-> *"Leia `data/study_data.json` e `data/references_data.json` e atualize `docs/PROGRESSO_ESTUDOS.md`, `docs/REFERENCIAS_E_METAS.md` e `docs/CHANGELOG_IA.md` seguindo rigorosamente `AGENT_RULES.md`. Em seguida, faça commit das alterações."*
+### Prompt manual (quando você estudou sem Tutor e só quer atualizar relatórios)
+Clique no botão **`Comando <Agente>`** no topo do Folio e cole no seu agente. Ele já inclui automaticamente o caminho da pasta do seu Folio e copia:
+> *"Localize a pasta do meu Folio (`<pasta do seu Folio>`) e leia o arquivo `AGENT_RULES.md` lá dentro. Seguindo rigorosamente essas orientações (sem alterar código ou design do app), atualize meus relatórios de progresso e referências com base no meu plano atual."*
 
 ### Se o Antigravity não estiver com a pasta do Folio aberta como workspace
 Basta acrescentar o caminho na primeira linha do prompt:

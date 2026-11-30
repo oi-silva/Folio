@@ -359,9 +359,11 @@ def test_generate_ico_file_valid_header(tmp_path: Path) -> None:
 def test_data_version_changes_on_external_disk_edit(
     isolated_client: tuple[TestClient, Path],
 ) -> None:
-    """GET /api/data-version should change when study_data.json is edited externally on disk."""
+    """GET /api/data-version should change on external disk edits and include workspace_path."""
     client, tmp_path = isolated_client
-    v1 = client.get("/api/data-version").json()["version"]
+    payload1 = client.get("/api/data-version").json()
+    v1 = payload1["version"]
+    assert payload1["workspace_path"] == str(main.BASE_DIR)
 
     data_file = tmp_path / "data" / "study_data.json"
     data_file.write_text(data_file.read_text(encoding="utf-8") + "\n", encoding="utf-8")

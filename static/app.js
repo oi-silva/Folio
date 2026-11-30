@@ -3,11 +3,15 @@
 (() => {
   "use strict";
 
-  const ANTIGRAVITY_COMMAND =
-    "Leia AGENT_RULES.md (sem alterar código-fonte ou design do Folio), leia data/study_data.json e data/references_data.json e atualize docs/PROGRESSO_ESTUDOS.md, docs/REFERENCIAS_E_METAS.md e docs/CHANGELOG_IA.md (espelhando em data/plans/ se existir). Em seguida, faça commit das alterações se houver Git.";
+  function buildAgentUpdateCommand() {
+    const locationPart = workspacePath ? ` ("${workspacePath}")` : "";
+    return `Localize a pasta do meu Folio${locationPart} e leia o arquivo AGENT_RULES.md lá dentro. Seguindo rigorosamente essas orientações (sem alterar código ou design do app), atualize meus relatórios de progresso e referências com base no meu plano atual.`;
+  }
 
-  const FIRST_AGENT_PROMPT =
-    "Leia AGENT_RULES.md e familiarize-se com meu plano atual em data/ e docs/. Importante: NÃO altere nenhum arquivo de código, layout ou design do aplicativo Folio — atue apenas como operador dos meus planos de estudo. Me diga de forma simples o que tenho pendente hoje e pergunte como quero ajustar meu plano.";
+  function buildFirstAgentPrompt() {
+    const locationPart = workspacePath ? ` ("${workspacePath}")` : "";
+    return `Localize a pasta do meu Folio${locationPart} e leia o arquivo AGENT_RULES.md lá dentro. Seguindo essas orientações (sem alterar código ou design do app), me diga de forma simples o que tenho pendente hoje e pergunte como quero organizar meus estudos.`;
+  }
 
   const SESSION_CONTEXT_FOOTER =
     "Ao final da nossa sessão de estudos, gere um resumo estruturado pronto para eu colar no meu agente de IA (conforme o Guia do Folio) contendo: [Concluído], [Atualizar / Reagendar], [Novas Tarefas], [Arquivar Dias], [Referências, Critérios & Metas], [Dificuldades Identificadas] e [Próximos Passos] para eu atualizar meu plano.";
@@ -118,6 +122,7 @@
   let clusterInitialized = false;
   let cachedGuideText = "";
   let lastKnownDataVersion = "";
+  let workspacePath = "";
   let activeSaveOps = 0;
   let tutorialAutoOpened = false;
   const commentDebounceTimers = new Map();
@@ -632,6 +637,9 @@
       const res = await fetch("/api/data-version", { cache: "no-store" });
       if (!res.ok) return "";
       const payload = await res.json();
+      if (payload.workspace_path) {
+        workspacePath = payload.workspace_path;
+      }
       return payload.version || "";
     } catch (_) {
       return "";
@@ -1840,7 +1848,7 @@
 
   async function copyAntigravityCommand() {
     try {
-      await copyTextToClipboard(ANTIGRAVITY_COMMAND);
+      await copyTextToClipboard(buildAgentUpdateCommand());
       showToast(`${getActiveAgentProfile().cmdLabel} copiado!`, "success");
     } catch (error) {
       showToast(`Erro ao copiar comando: ${error.message}`, "error");
@@ -2763,7 +2771,7 @@
     if (els.btnCopyFirstPrompt) {
       els.btnCopyFirstPrompt.addEventListener("click", async () => {
         try {
-          await copyTextToClipboard(FIRST_AGENT_PROMPT);
+          await copyTextToClipboard(buildFirstAgentPrompt());
           showToast("1º comando de apresentação copiado!", "success");
         } catch (error) {
           showToast(`Erro ao copiar comando: ${error.message}`, "error");

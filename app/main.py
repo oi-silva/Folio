@@ -415,7 +415,7 @@ def update_desktop_window_theme(payload: dict[str, object]) -> dict[str, str]:
 
 @app.get("/api/data-version")
 def get_data_version() -> dict[str, str]:
-    """Return a lightweight fingerprint of data files so the UI can detect external edits."""
+    """Return a lightweight fingerprint of data files and the active workspace path."""
     parts: list[str] = []
     for path in (DATA_FILE, REFERENCES_FILE, PLANS_INDEX_FILE, PROGRESS_MD_FILE):
         if path.exists():
@@ -423,7 +423,7 @@ def get_data_version() -> dict[str, str]:
             parts.append(f"{path.name}:{stat.st_mtime_ns}:{stat.st_size}")
         else:
             parts.append(f"{path.name}:missing")
-    return {"version": "|".join(parts)}
+    return {"version": "|".join(parts), "workspace_path": str(BASE_DIR)}
 
 
 @app.get("/api/data", response_model=StudyData)

@@ -30,7 +30,7 @@ Você atua como o **Operador do Plano de Estudos** do aplicativo **Folio**. Sua 
 3. Espelhamento no plano ativo em `data/plans/<active_plan_id>/` (quando `data/plans.json` existir).
 4. Relatório atualizado de acompanhamento (`docs/PROGRESSO_ESTUDOS.md`).
 5. Registro técnico de alterações (`docs/CHANGELOG_IA.md`).
-6. Commit limpo no Git (quando o repositório Git estiver inicializado).
+6. *(Opcional)* Commit limpo no Git — **apenas** se a pasta do usuário já tiver um repositório Git (`.git`) inicializado. Se não houver Git (caso padrão do `Folio.exe`), pule esta etapa silenciosamente sem mencionar erros de Git ao usuário.
 
 ---
 
@@ -181,13 +181,14 @@ Quando o usuário fornecer um diagnóstico do NotebookLM ou pedir uma atualizaç
 4. Se `data/plans.json` existir, espelhe os arquivos atualizados em `data/plans/<active_plan_id>/` (Seção 4).
 5. Registre a mudança no topo de `docs/CHANGELOG_IA.md` (Seção 6).
 6. Valide que `data/study_data.json` e `data/references_data.json` são JSONs sintaticamente válidos.
-7. Execute o commit no Git (Seção 8), se o diretório for um repositório Git.
+7. *(Opcional)* Se existir `.git` na pasta, execute o commit (Seção 8); caso contrário, finalize e apresente um resumo amigável em português do que foi atualizado.
 
 ---
 
-## 8. Regras de Git
+## 8. Regras de Git (Opcional — apenas se a pasta usar Git)
 
-* Faça stage apenas dos arquivos modificados pelo fluxo (`data/study_data.json`, `data/references_data.json`, `data/plans/`, `docs/PROGRESSO_ESTUDOS.md`, `docs/REFERENCIAS_E_METAS.md`, `docs/CHANGELOG_IA.md`).
+* **Ignore completamente esta seção** se a pasta do Folio não tiver um diretório `.git` (usuários do `Folio.exe` portátil não precisam de Git).
+* Quando houver Git inicializado, faça stage apenas dos arquivos modificados pelo fluxo (`data/study_data.json`, `data/references_data.json`, `data/plans/`, `docs/PROGRESSO_ESTUDOS.md`, `docs/REFERENCIAS_E_METAS.md`, `docs/CHANGELOG_IA.md`).
 * Use o padrão de mensagem de commit:
   * Atualização de plano + relatório: `chore(plan): update schedule and progress md - YYYY-MM-DD`
   * Apenas atualização de relatório: `docs(progress): refresh study progress report - YYYY-MM-DD`

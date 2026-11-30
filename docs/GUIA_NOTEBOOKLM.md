@@ -47,7 +47,7 @@ Ao final da sessão (ou quando o usuário pedir o resumo de encerramento), você
 Ao final da sessão de estudos, gere **exatamente** o bloco abaixo dentro de uma caixa copiável (preenchendo apenas o que houve na sessão e escrevendo `Nenhum` nas seções sem alterações). Este bloco funciona **mesmo em um agente aberto do zero** e respeita a trava de não modificar código ou design do Folio:
 
 ```markdown
-Aplique o diagnóstico pedagógico abaixo neste espaço de trabalho do Folio seguindo rigorosamente `AGENT_RULES.md` (NÃO altere código-fonte nem design do app — atualize apenas `data/study_data.json`, `data/references_data.json` se houver mudanças em referências/metas, `docs/PROGRESSO_ESTUDOS.md`, `docs/REFERENCIAS_E_METAS.md`, `docs/CHANGELOG_IA.md`, espelhe em `data/plans/` se existir e faça commit se houver Git).
+Aplique o diagnóstico pedagógico abaixo na pasta do meu Folio seguindo rigorosamente `AGENT_RULES.md` (atualize apenas meus dados de estudo e relatórios, sem alterar código ou design do app).
 
 ### [Concluído]
 - `t-XXX` — Breve evidência do que foi dominado na sessão.

@@ -1,0 +1,843 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-palette="terracota" data-mode="light" data-glass="liquid">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Folio — Plano de Estudos</title>
+  <link rel="icon" type="image/svg+xml" href="/static/icon.svg" />
+  <link rel="manifest" href="/static/manifest.json" />
+  <meta name="theme-color" content="#e34b22" />
+  <link rel="stylesheet" href="/static/styles.css?v=2" />
+</head>
+<body class="motion-enabled">
+  <!-- Anchored ambient color field behind frosted liquid-glass surfaces -->
+  <div class="ambient-canvas" aria-hidden="true">
+    <div class="ambient-orb ambient-orb--primary"></div>
+    <div class="ambient-orb ambient-orb--secondary"></div>
+    <div class="ambient-orb ambient-orb--accent"></div>
+    <div class="ambient-grain"></div>
+  </div>
+
+  <div class="shell">
+    <!-- Editorial Liquid Glass header -->
+    <header class="hero-header glass-panel reactive-surface">
+      <div class="hero-header__left">
+        <div class="title-row">
+          <img src="/static/icon.svg" class="brand-logo" alt="Folio" width="40" height="40" />
+          <h1
+            id="sweep-title"
+            class="sweep-title"
+            tabindex="0"
+            title="Clique para editar o nome do projeto"
+            aria-label="Plano de Estudos"
+          >Plano de Estudos</h1>
+          <input
+            id="project-name-input"
+            class="project-name-editor hidden"
+            type="text"
+            value="Plano de Estudos"
+            aria-label="Editar nome do projeto de estudos"
+          />
+          <span id="save-status" class="save-badge save-badge--saved" role="status" aria-live="polite">
+            Salvo
+          </span>
+        </div>
+
+        <p id="hero-subtitle" class="hero-subtitle">
+          Plano de Estudos integrado ao NotebookLM
+        </p>
+
+        <!-- Organic multi-plan switcher -->
+        <div class="plan-switcher-row" aria-label="Alternar entre planos de estudos">
+          <span class="plan-switcher-label">Plano ativo</span>
+          <select id="plan-select" class="plan-select" aria-label="Selecionar plano de estudos"></select>
+          <button id="btn-new-plan" class="plan-mini-btn" type="button" title="Criar um novo plano de estudos separado">
+            + Novo Plano
+          </button>
+          <button id="btn-manage-plan" class="plan-mini-btn" type="button" title="Renomear ou excluir o plano atual">
+            Gerenciar
+          </button>
+        </div>
+      </div>
+
+      <div class="hero-header__right">
+        <!-- Date and session telemetry aligned on the right -->
+        <div class="eyebrow-row">
+          <span class="live-dot" aria-hidden="true"></span>
+          <span id="header-date-label" class="mono-meta">SESSÃO DE ESTUDOS</span>
+        </div>
+
+        <div class="header-actions">
+          <button
+            id="btn-copy-context"
+            class="glass-btn glass-btn--primary"
+            type="button"
+            title="Copia o resumo macro + janela ativa (ontem, hoje, amanhã), notas das tarefas e dúvidas para colar no NotebookLM/Gemini"
+          >
+            Contexto da Sessão
+          </button>
+          <button
+            id="btn-copy-antigravity"
+            class="glass-btn"
+            type="button"
+            title="Copia o comando padrão para o Google Antigravity atualizar o repositório"
+          >
+            Comando Antigravity
+          </button>
+          <button
+            id="btn-generate-md"
+            class="glass-btn"
+            type="button"
+            title="Atualiza seu relatório de progresso usando a Gemini API"
+          >
+            Atualizar MD (API)
+          </button>
+          <button
+            id="btn-open-guide"
+            class="glass-btn"
+            type="button"
+            title="Visualizar e copiar o guia para ensinar o NotebookLM ou outra IA a trabalhar com o Folio"
+          >
+            Guia para IA
+          </button>
+          <button
+            id="btn-open-tutorial"
+            class="glass-btn glass-btn--icon"
+            type="button"
+            aria-label="Abrir tutorial de uso do Folio"
+            title="Tutorial de uso (funcionalidades, NotebookLM e Antigravity)"
+          >
+            ?
+          </button>
+          <button
+            id="btn-open-settings"
+            class="glass-btn glass-btn--icon"
+            type="button"
+            aria-label="Abrir configurações de tema e aparência"
+            title="Configurações (paletas, tema claro/escuro, vidro e API)"
+          >
+            ⚙
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Bento overview: Pomodoro liquid dial + Study Cluster Explorer -->
+    <section class="bento-grid" aria-label="Painel de foco e mapa de clusters">
+      <!-- Pomodoro Ring Card -->
+      <article class="bento-card pomodoro-card glass-panel reactive-surface">
+        <div class="card-head">
+          <div class="card-head__title">
+            <span class="card-kicker">POMODORO DE FOCO</span>
+            <div class="pomo-focus-heading">
+              <h2 id="pomo-active-title" class="card-title">Modo livre (sem tarefa)</h2>
+              <button
+                id="btn-clear-focus"
+                class="tiny-clear-btn hidden"
+                type="button"
+                title="Voltar para o modo livre (sem tarefa vinculada)"
+              >
+                × Modo livre
+              </button>
+            </div>
+          </div>
+
+          <div class="segmented-pill" role="group" aria-label="Modo do Pomodoro">
+            <button id="btn-mode-focus" class="seg-btn is-active" type="button">Foco</button>
+            <button id="btn-mode-break" class="seg-btn" type="button">Pausa 5m</button>
+          </div>
+        </div>
+
+        <div class="pomo-picker-row">
+          <label for="pomodoro-task-select" class="sr-only">Tarefa em foco ou modo livre</label>
+          <select id="pomodoro-task-select" class="glass-select">
+            <option value="">Modo livre (sem tarefa)</option>
+          </select>
+
+          <label class="duration-pill" title="Duração do bloco de foco em minutos (salva no JSON)">
+            <input
+              id="pomodoro-minutes-input"
+              class="duration-input"
+              type="number"
+              min="1"
+              max="180"
+              value="25"
+              aria-label="Minutos do Pomodoro"
+            />
+            <span>min</span>
+          </label>
+        </div>
+
+        <div class="pomo-body">
+          <!-- Circular SVG progress dial -->
+          <div class="ring-wrap">
+            <svg class="ring-svg" viewBox="0 0 160 160" aria-hidden="true">
+              <circle class="ring-track" cx="80" cy="80" r="68"></circle>
+              <circle id="pomodoro-ring-fill" class="ring-fill" cx="80" cy="80" r="68"></circle>
+            </svg>
+            <div class="ring-center">
+              <span id="pomodoro-display" class="ring-clock">25:00</span>
+              <span id="pomodoro-state-caption" class="ring-caption">MODO LIVRE</span>
+            </div>
+          </div>
+
+          <div class="pomo-side">
+            <div class="mini-kpis">
+              <div class="kpi-tile">
+                <span class="kpi-label">Concluídas</span>
+                <strong id="metric-completed" class="kpi-val">0 / 0</strong>
+              </div>
+              <div class="kpi-tile">
+                <span class="kpi-label">Tempo Total</span>
+                <strong id="metric-time" class="kpi-val">0h 0m</strong>
+              </div>
+              <div class="kpi-tile">
+                <span class="kpi-label">Dias Ativos</span>
+                <strong id="metric-days" class="kpi-val">0</strong>
+              </div>
+            </div>
+
+            <div class="pomo-controls">
+              <button id="btn-pomo-start-pause" class="glass-btn glass-btn--primary glass-btn--sm" type="button">
+                Iniciar
+              </button>
+              <button
+                id="btn-pomo-finish"
+                class="glass-btn glass-btn--accent glass-btn--sm"
+                type="button"
+                title="Finaliza a sessão atual (e soma os minutos na tarefa em foco, se houver)"
+              >
+                Finalizar
+              </button>
+              <button
+                id="btn-pomo-reset"
+                class="glass-btn glass-btn--sm"
+                type="button"
+                title="Reinicia o cronômetro sem somar tempo"
+              >
+                Resetar
+              </button>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- Interactive Study Cluster Explorer Card (5-day paginated window) -->
+      <article class="bento-card cluster-card glass-panel reactive-surface">
+        <div class="card-head">
+          <div>
+            <span class="card-kicker">EXPLORADOR DE CLUSTERS · TAREFAS POR DIA</span>
+            <h2 class="card-title">Mapa de Densidade de Estudo</h2>
+          </div>
+
+          <div class="cluster-head-right">
+            <div id="cluster-pager" class="cluster-pager hidden">
+              <button id="btn-cluster-prev" class="pager-btn" type="button" aria-label="Dias anteriores">←</button>
+              <span id="cluster-page-label" class="mono-meta">1–5</span>
+              <button id="btn-cluster-next" class="pager-btn" type="button" aria-label="Próximos dias">→</button>
+            </div>
+
+            <div class="legend-row">
+              <span class="legend-chip"><i class="dot dot--done"></i>Concluída</span>
+              <span class="legend-chip"><i class="dot dot--in_progress"></i>Em foco</span>
+              <span class="legend-chip"><i class="dot dot--pending"></i>Pendente</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="cluster-stage">
+          <svg
+            id="cluster-svg"
+            class="cluster-svg"
+            viewBox="0 0 480 190"
+            role="img"
+            aria-label="Mapa de clusters das tarefas por dia"
+          ></svg>
+          <div id="node-inspector" class="node-inspector glass-panel">
+            <span class="inspector-id mono-meta">PASSE O MOUSE EM UM NÓ</span>
+            <strong class="inspector-title">Inspecione tarefas, minutos, notas e status</strong>
+            <span class="inspector-meta">Clique no nó para alternar o foco no Pomodoro e destacar a tarefa abaixo.</span>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <!-- Main Workspace with Tabs: Daily Schedule vs Papers, Criteria & Book -->
+    <main class="schedule-section" aria-label="Área principal de estudos">
+      <div class="workspace-tabs-bar">
+        <div class="workspace-tabs glass-panel" role="tablist" aria-label="Seções do tracker">
+          <button
+            id="tab-btn-schedule"
+            class="workspace-tab is-active"
+            role="tab"
+            aria-selected="true"
+            aria-controls="schedule-view"
+            type="button"
+          >
+            Cronograma Diário
+          </button>
+          <button
+            id="tab-btn-references"
+            class="workspace-tab"
+            role="tab"
+            aria-selected="false"
+            aria-controls="references-view"
+            type="button"
+          >
+            Referências & Metas
+            <span id="refs-tab-badge" class="tab-count-pill">0/0</span>
+          </button>
+        </div>
+
+        <div id="schedule-toolbar-actions" class="section-bar__right">
+          <button
+            id="btn-rollover"
+            class="glass-btn glass-btn--sm"
+            type="button"
+            title="Move tarefas não concluídas de dias anteriores ativos para o dia de hoje"
+          >
+            Empurrar pendências
+          </button>
+          <button
+            id="btn-toggle-archived"
+            class="glass-btn glass-btn--sm"
+            type="button"
+            aria-pressed="false"
+          >
+            Mostrar arquivados (<span id="archived-count">0</span>)
+          </button>
+          <button id="btn-add-day" class="glass-btn glass-btn--primary glass-btn--sm" type="button">
+            + Novo Dia
+          </button>
+        </div>
+      </div>
+
+      <!-- Tab 1: Daily Schedule -->
+      <section id="schedule-view" role="tabpanel" aria-labelledby="tab-btn-schedule">
+        <section id="days-container" class="days-grid" aria-label="Dias de estudo">
+          <!-- Rendered dynamically by static/app.js -->
+        </section>
+      </section>
+
+      <!-- Tab 2: Papers, Success Criteria, Parallel Book & Doubts -->
+      <section id="references-view" class="references-view hidden" role="tabpanel" aria-labelledby="tab-btn-references">
+        <div class="refs-kpi-grid">
+          <div class="refs-kpi glass-panel">
+            <span class="kpi-label">Papers lidos</span>
+            <strong id="refs-kpi-papers" class="refs-kpi-val">0 / 0</strong>
+          </div>
+          <div class="refs-kpi glass-panel">
+            <span class="kpi-label">Lendo agora</span>
+            <strong id="refs-kpi-reading" class="refs-kpi-val">0</strong>
+          </div>
+          <div class="refs-kpi glass-panel">
+            <span class="kpi-label">Critérios de sucesso</span>
+            <strong id="refs-kpi-criteria" class="refs-kpi-val">0 / 0</strong>
+          </div>
+          <div class="refs-kpi glass-panel">
+            <span class="kpi-label">Leitura paralela</span>
+            <strong id="refs-kpi-book" class="refs-kpi-val">0 / 0</strong>
+          </div>
+        </div>
+
+        <!-- Papers Card -->
+        <article class="ref-card glass-panel reactive-surface">
+          <div class="ref-card-head">
+            <div>
+              <span class="card-kicker">BIBLIOTECA ATIVA</span>
+              <h2 class="card-title">Leituras (Papers)</h2>
+            </div>
+            <span class="mono-meta">Clique no status para alternar</span>
+          </div>
+          <ul id="refs-papers-list" class="ref-list"></ul>
+          <form id="form-add-paper" class="quick-add-row">
+            <input id="input-add-paper" class="glass-input" type="text" placeholder="Adicionar novo paper (ex: Autor ano — título)..." />
+            <button class="glass-btn glass-btn--sm" type="submit">+ Paper</button>
+          </form>
+        </article>
+
+        <!-- Success Criteria & Parallel Book side by side -->
+        <div class="refs-two-col">
+          <article class="ref-card glass-panel reactive-surface">
+            <div class="ref-card-head">
+              <div>
+                <span class="card-kicker">MARCOS DE DOMÍNIO</span>
+                <h2 class="card-title">Critérios de Sucesso</h2>
+              </div>
+              <span id="refs-criteria-pct" class="mono-meta">0%</span>
+            </div>
+            <div class="ref-progress-track"><div id="refs-criteria-bar" class="ref-progress-fill"></div></div>
+            <ul id="refs-criteria-list" class="ref-list"></ul>
+            <form id="form-add-criteria" class="quick-add-row">
+              <input id="input-add-criteria" class="glass-input" type="text" placeholder="Novo critério de sucesso..." />
+              <button class="glass-btn glass-btn--sm" type="submit">+ Critério</button>
+            </form>
+          </article>
+
+          <article class="ref-card glass-panel reactive-surface">
+            <div class="ref-card-head">
+              <div>
+                <span class="card-kicker">LEITURA PARALELA</span>
+                <h2 id="refs-book-heading" class="card-title">Livro ou Curso Paralelo</h2>
+              </div>
+              <span id="refs-book-pct" class="mono-meta">0%</span>
+            </div>
+            <div class="ref-progress-track"><div id="refs-book-bar" class="ref-progress-fill"></div></div>
+            <ul id="refs-book-list" class="ref-list"></ul>
+            <form id="form-add-chapter" class="quick-add-row">
+              <input id="input-add-chapter" class="glass-input" type="text" placeholder="Novo capítulo ou módulo..." />
+              <button class="glass-btn glass-btn--sm" type="submit">+ Item</button>
+            </form>
+          </article>
+        </div>
+
+        <!-- Doubts Diary & Synthesis Notes -->
+        <article class="ref-card glass-panel reactive-surface">
+          <div class="ref-card-head">
+            <div>
+              <span class="card-kicker">SÍNTESE & REFLEXÃO</span>
+              <h2 class="card-title">Diário de Dúvidas & Notas Estratégicas</h2>
+            </div>
+            <span class="mono-meta">Salvo automaticamente no plano ativo</span>
+          </div>
+
+          <label class="form-field">
+            <span>Diário de dúvidas</span>
+            <textarea id="refs-doubts-input" class="day-comments-textarea autogrow-textarea" placeholder="Anote dúvidas abertas para levar à próxima sessão de estudos ou discussão..."></textarea>
+          </label>
+
+          <div class="refs-two-col">
+            <label class="form-field">
+              <span>Pergunta central / Objetivo do ciclo (1 frase)</span>
+              <textarea id="refs-question-input" class="day-comments-textarea autogrow-textarea" placeholder="Defina a pergunta central ou objetivo principal deste plano em 1 frase..."></textarea>
+            </label>
+
+            <label class="form-field">
+              <span>Decisões, hipóteses ou comparações-chave</span>
+              <textarea id="refs-families-input" class="day-comments-textarea autogrow-textarea" placeholder="Registre comparações, prós e contras, hipóteses ou decisões importantes do plano..."></textarea>
+            </label>
+          </div>
+        </article>
+      </section>
+    </main>
+  </div>
+
+  <!-- Settings Modal (Gear icon: palettes, light/dark, glass intensity, cursor motion, project name) -->
+  <dialog id="settings-modal" class="modal">
+    <div class="modal-card glass-panel">
+      <div class="modal-header">
+        <h2>Configurações & Temas</h2>
+        <button id="btn-close-settings" class="glass-btn glass-btn--icon glass-btn--sm" type="button" aria-label="Fechar">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="settings-block">
+          <span class="settings-label">Paleta de Cores</span>
+          <div class="palette-grid" role="group" aria-label="Escolher paleta de cores">
+            <button class="palette-card" data-set-palette="terracota" type="button">
+              <span class="swatch-pair">
+                <i style="background:#e34b22"></i><i style="background:#cdef7f"></i><i style="background:#73e84c"></i>
+              </span>
+              <strong>Terracota & Limão</strong>
+              <span class="palette-sub">Quente e vibrante</span>
+            </button>
+            <button class="palette-card" data-set-palette="carmin" type="button">
+              <span class="swatch-pair">
+                <i style="background:#c14951"></i><i style="background:#d9b590"></i><i style="background:#d1b678"></i>
+              </span>
+              <strong>Carmin & Areia</strong>
+              <span class="palette-sub">Editorial sofisticado</span>
+            </button>
+            <button class="palette-card" data-set-palette="botanico" type="button">
+              <span class="swatch-pair">
+                <i style="background:#aac053"></i><i style="background:#91d7a0"></i><i style="background:#70cba8"></i>
+              </span>
+              <strong>Botânico & Menta</strong>
+              <span class="palette-sub">Orgânico e calmo</span>
+            </button>
+            <button class="palette-card" data-set-palette="citrico" type="button">
+              <span class="swatch-pair">
+                <i style="background:#cccc3a"></i><i style="background:#86d9e0"></i><i style="background:#6580d7"></i>
+              </span>
+              <strong>Cítrico & Ciano</strong>
+              <span class="palette-sub">Científico e pop</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="settings-row-3">
+          <div class="settings-block">
+            <span class="settings-label">Modo</span>
+            <div class="segmented-pill segmented-pill--full">
+              <button class="seg-btn" data-set-mode="light" type="button">Claro</button>
+              <button class="seg-btn" data-set-mode="dark" type="button">Escuro</button>
+            </div>
+          </div>
+
+          <div class="settings-block">
+            <span class="settings-label">Vidro</span>
+            <div class="segmented-pill segmented-pill--full">
+              <button class="seg-btn" data-set-glass="liquid" type="button">Liquid</button>
+              <button class="seg-btn" data-set-glass="subtle" type="button">Sutil</button>
+            </div>
+          </div>
+
+          <div class="settings-block">
+            <span class="settings-label">Interação do Cursor</span>
+            <div class="segmented-pill segmented-pill--full">
+              <button class="seg-btn" data-set-motion="on" type="button">Ativa</button>
+              <button class="seg-btn" data-set-motion="off" type="button">Desligada</button>
+            </div>
+          </div>
+        </div>
+
+        <label class="form-field">
+          <span>Título exibido no cabeçalho</span>
+          <input id="settings-project-name" class="glass-input" type="text" placeholder="Plano de Estudos" />
+        </label>
+
+        <!-- Optional Gemini API configuration (saved locally to .env) -->
+        <div class="settings-block api-settings-card">
+          <div class="api-settings-head">
+            <span class="settings-label">Gemini API (Opcional · Nível Gratuito)</span>
+            <span id="api-key-status-badge" class="save-badge save-badge--saving">Verificando...</span>
+          </div>
+          <p class="api-settings-help">
+            Usada apenas no botão <strong>Atualizar MD (API)</strong>. Crie sua chave gratuita em
+            <a href="https://aistudio.google.com/api-keys" target="_blank" rel="noopener noreferrer">Google AI Studio</a>
+            (salva apenas no seu computador).
+          </p>
+          <div class="api-settings-row">
+            <input
+              id="settings-api-key-input"
+              class="glass-input"
+              type="password"
+              autocomplete="off"
+              placeholder="Cole sua GEMINI_API_KEY (deixe vazio para manter atual)"
+            />
+            <select id="settings-api-model-select" class="glass-select api-model-select" aria-label="Modelo Gemini">
+              <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (recomendado)</option>
+              <option value="gemini-4-hydrogen">gemini-4-hydrogen</option>
+              <option value="gemini-3.1-flash-lite">gemini-3.1-flash-lite</option>
+            </select>
+          </div>
+          <div class="api-settings-actions">
+            <button id="btn-save-api-key" class="glass-btn glass-btn--primary glass-btn--sm" type="button">
+              Salvar API
+            </button>
+            <button id="btn-clear-api-key" class="glass-btn glass-btn--danger glass-btn--sm hidden" type="button">
+              Remover chave
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <div class="modal-footer-left">
+          <button id="btn-settings-open-guide" class="glass-btn glass-btn--sm" type="button">
+            Abrir Guia para IA
+          </button>
+          <button
+            id="btn-open-project-folder"
+            class="glass-btn glass-btn--sm"
+            type="button"
+            title="Abre a pasta do Folio no Explorador de Arquivos para abrir no Antigravity"
+          >
+            Abrir pasta do Folio
+          </button>
+        </div>
+        <div class="modal-footer-right">
+          <button id="btn-save-settings" class="glass-btn glass-btn--primary glass-btn--sm" type="button">
+            Concluir
+          </button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Create / Manage Study Plan Modal -->
+  <dialog id="plan-modal" class="modal">
+    <form id="plan-form" class="modal-card modal-card--compact glass-panel" method="dialog">
+      <div class="modal-header">
+        <h2 id="plan-modal-title">Novo Plano de Estudos</h2>
+        <button id="btn-close-plan-modal" class="glass-btn glass-btn--icon glass-btn--sm" type="button" aria-label="Fechar">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <input id="plan-edit-id" type="hidden" />
+
+        <label class="form-field">
+          <span>Nome do plano *</span>
+          <input id="plan-name-input" class="glass-input" type="text" required placeholder="Ex: Inglês Avançado, Concurso, Física Quântica..." />
+        </label>
+
+        <label class="form-field">
+          <span>Subtítulo</span>
+          <input id="plan-subtitle-input" class="glass-input" type="text" placeholder="Plano de Estudos integrado ao NotebookLM" />
+        </label>
+
+        <label id="plan-starter-wrap" class="ref-check-label">
+          <input id="plan-starter-checkbox" type="checkbox" />
+          <span>Preencher com tarefas-modelo de tutorial (ensina a usar o Folio)</span>
+        </label>
+      </div>
+
+      <div class="modal-footer">
+        <button id="btn-delete-plan" class="glass-btn glass-btn--danger glass-btn--sm hidden" type="button">
+          Excluir plano
+        </button>
+        <div class="modal-footer-right">
+          <button id="btn-cancel-plan" class="glass-btn glass-btn--sm" type="button">Cancelar</button>
+          <button class="glass-btn glass-btn--primary glass-btn--sm" type="submit">Salvar</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Task Create/Edit Modal (includes per-task comments) -->
+  <dialog id="task-modal" class="modal">
+    <form id="task-form" class="modal-card glass-panel" method="dialog">
+      <div class="modal-header">
+        <h2 id="task-modal-title">Nova Tarefa</h2>
+        <button id="btn-close-task-modal" class="glass-btn glass-btn--icon glass-btn--sm" type="button" aria-label="Fechar">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <input id="task-edit-id" type="hidden" />
+        <input id="task-origin-date" type="hidden" />
+
+        <label class="form-field">
+          <span>Título *</span>
+          <input id="task-title-input" class="glass-input" type="text" required placeholder="Ex: Revisar exercícios do capítulo 2" />
+        </label>
+
+        <label class="form-field">
+          <span>Descrição / Critério de domínio</span>
+          <textarea id="task-desc-input" class="glass-textarea" rows="2" placeholder="O que você precisa saber explicar ou resolver..."></textarea>
+        </label>
+
+        <label class="form-field">
+          <span>Comentários / Notas desta tarefa <small class="field-hint">(aparece no contexto copiado para a IA)</small></span>
+          <textarea id="task-comments-input" class="glass-textarea" rows="3" placeholder="Dúvidas específicas, pontos de trava, links ou anotações sobre esta tarefa..."></textarea>
+        </label>
+
+        <div class="form-row-3">
+          <label class="form-field">
+            <span>Dia</span>
+            <select id="task-date-select" class="glass-select"></select>
+          </label>
+
+          <label class="form-field">
+            <span>Status</span>
+            <select id="task-status-select" class="glass-select">
+              <option value="pending">Pendente</option>
+              <option value="in_progress">Em progresso</option>
+              <option value="done">Concluída</option>
+            </select>
+          </label>
+
+          <label class="form-field">
+            <span>Tempo gasto (min)</span>
+            <input id="task-minutes-input" class="glass-input" type="number" min="0" step="1" value="0" required />
+          </label>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button id="btn-delete-task" class="glass-btn glass-btn--danger glass-btn--sm hidden" type="button">
+          Excluir tarefa
+        </button>
+        <div class="modal-footer-right">
+          <button id="btn-cancel-task" class="glass-btn glass-btn--sm" type="button">Cancelar</button>
+          <button class="glass-btn glass-btn--primary glass-btn--sm" type="submit">Salvar</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Add New Day Modal -->
+  <dialog id="day-modal" class="modal">
+    <form id="day-form" class="modal-card modal-card--compact glass-panel" method="dialog">
+      <div class="modal-header">
+        <h2>Adicionar Novo Dia</h2>
+        <button id="btn-close-day-modal" class="glass-btn glass-btn--icon glass-btn--sm" type="button" aria-label="Fechar">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <label class="form-field">
+          <span>Data do estudo *</span>
+          <input id="new-day-date-input" class="glass-input" type="date" required />
+        </label>
+      </div>
+
+      <div class="modal-footer">
+        <div class="modal-footer-right">
+          <button id="btn-cancel-day" class="glass-btn glass-btn--sm" type="button">Cancelar</button>
+          <button class="glass-btn glass-btn--primary glass-btn--sm" type="submit">Adicionar Dia</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- NotebookLM / AI Tutor Guide Modal -->
+  <dialog id="guide-modal" class="modal modal--wide">
+    <div class="modal-card glass-panel">
+      <div class="modal-header">
+        <div>
+          <h2>Guia para IA (NotebookLM, Gemini, ChatGPT)</h2>
+          <p class="modal-subtitle">
+            Copie o texto abaixo e cole como fonte no NotebookLM ou no início da conversa com sua IA favorita.
+          </p>
+        </div>
+        <button id="btn-close-guide" class="glass-btn glass-btn--icon glass-btn--sm" type="button" aria-label="Fechar">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <pre id="guide-content" class="guide-preview">Carregando guia...</pre>
+      </div>
+
+      <div class="modal-footer">
+        <span class="mono-meta">Compatível com NotebookLM, Gemini, ChatGPT e Claude</span>
+        <div class="modal-footer-right">
+          <button id="btn-copy-guide" class="glass-btn glass-btn--primary glass-btn--sm" type="button">
+            Copiar Guia Completo
+          </button>
+          <button id="btn-done-guide" class="glass-btn glass-btn--sm" type="button">Fechar</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Interactive Tutorial Modal (opens on first launch + accessible anytime via '?' button) -->
+  <dialog id="tutorial-modal" class="modal modal--wide">
+    <div class="modal-card glass-panel">
+      <div class="modal-header">
+        <div>
+          <h2>Bem-vindo ao Folio</h2>
+          <p class="modal-subtitle">
+            Use do seu jeito — como planner pessoal ou integrado ao NotebookLM, Gemini e Antigravity.
+          </p>
+        </div>
+        <button id="btn-close-tutorial" class="glass-btn glass-btn--icon glass-btn--sm" type="button" aria-label="Fechar">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="segmented-pill tutorial-tabs" role="tablist" aria-label="Etapas do tutorial">
+          <button class="seg-btn is-active" data-tutorial-tab="features" type="button">1. Funcionalidades</button>
+          <button class="seg-btn" data-tutorial-tab="notebooklm" type="button">2. Com NotebookLM / IA</button>
+          <button class="seg-btn" data-tutorial-tab="antigravity" type="button">3. Com Antigravity</button>
+        </div>
+
+        <div class="tutorial-panes-stack">
+          <!-- Tab 1: Core Features -->
+          <div class="tutorial-pane is-active" data-tutorial-pane="features">
+            <div class="tutorial-grid">
+              <div class="tutorial-card">
+                <span class="tutorial-badge">PLANOS</span>
+                <strong>Múltiplos Planos de Estudos</strong>
+                <p>Use o seletor <em>Plano ativo</em> no topo para separar matérias, projetos ou concursos. Cada plano guarda suas próprias tarefas, referências e progresso.</p>
+              </div>
+              <div class="tutorial-card">
+                <span class="tutorial-badge">ROTINA</span>
+                <strong>Cronograma & Notas por Tarefa</strong>
+                <p>Clique na tag de status para avançar (Pendente → Em progresso → Concluída), arraste pelo <code>⋮⋮</code> entre dias, use <strong>Empurrar pendências</strong> e adicione notas (<code>💬</code>).</p>
+              </div>
+              <div class="tutorial-card">
+                <span class="tutorial-badge">FOCO</span>
+                <strong>Pomodoro + Modo Livre</strong>
+                <p>Clique em <strong>Focar</strong> numa tarefa para somar minutos automaticamente — ou clique novamente em <strong>Em foco</strong> para usar o Pomodoro livre sem tarefa vinculada.</p>
+              </div>
+              <div class="tutorial-card">
+                <span class="tutorial-badge">EXTRAS</span>
+                <strong>Referências, Metas & Temas (⚙)</strong>
+                <p>Na aba <strong>Referências & Metas</strong> acompanhe leituras, critérios e dúvidas. Em <strong>⚙</strong> troque entre as 4 paletas, Modo Claro/Escuro e configure a Gemini API gratuita.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 2: NotebookLM / AI Tutor -->
+          <div class="tutorial-pane" data-tutorial-pane="notebooklm">
+            <div class="tutorial-steps-grid">
+              <div class="tutorial-card tutorial-card--step">
+                <span class="tutorial-step-num">01</span>
+                <strong>Configure 1 única vez</strong>
+                <p>Clique em <strong>Guia para IA</strong> no topo, copie o texto e adicione como fonte no seu caderno do NotebookLM (ou cole no início de uma conversa no Gemini/ChatGPT).</p>
+              </div>
+              <div class="tutorial-card tutorial-card--step">
+                <span class="tutorial-step-num">02</span>
+                <strong>Comece com contexto real</strong>
+                <p>Antes de estudar, clique em <strong>Contexto da Sessão</strong> e cole na IA. Ela recebe seu progresso, tarefas recentes, notas (<code>💬</code>), leituras em andamento e dúvidas abertas.</p>
+              </div>
+              <div class="tutorial-card tutorial-card--step">
+                <span class="tutorial-step-num">03</span>
+                <strong>Receba o plano atualizado</strong>
+                <p>Ao encerrar o estudo, a IA devolve um resumo estruturado dizendo o que concluir, reagendar, criar, arquivar e quais novas leituras ou critérios adicionar.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 3: Antigravity from scratch -->
+          <div class="tutorial-pane" data-tutorial-pane="antigravity">
+            <div class="tutorial-steps-grid">
+              <div class="tutorial-card tutorial-card--step">
+                <span class="tutorial-step-num">01</span>
+                <strong>Abra a pasta do Folio</strong>
+                <p>Mesmo em um Antigravity aberto do zero, você não precisa explicar o app: basta abrir a pasta onde o Folio está instalado e ele lê as instruções internas automaticamente.</p>
+                <button id="btn-tutorial-open-folder" class="glass-btn glass-btn--xs" type="button" style="align-self:flex-start;margin-top:6px;">
+                  Abrir pasta do Folio
+                </button>
+              </div>
+              <div class="tutorial-card tutorial-card--step">
+                <span class="tutorial-step-num">02</span>
+                <strong>Cole o resumo da sessão</strong>
+                <p>Cole o resumo gerado pelo NotebookLM (ou use o botão <strong>Comando Antigravity</strong> quando só quiser atualizar os relatórios). O agente organiza tarefas, referências e metas sozinho.</p>
+              </div>
+              <div class="tutorial-card tutorial-card--step">
+                <span class="tutorial-step-num">03</span>
+                <strong>Sincronize com 1 clique</strong>
+                <p>Ao voltar para a janela do Folio, aparece automaticamente o aviso <strong>"Atualização detectada"</strong> — basta clicar em <strong>Atualizar agora</strong>, sem precisar reiniciar o app.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <label class="tutorial-dismiss-check">
+          <input id="tutorial-dont-show-checkbox" type="checkbox" />
+          <span>Não mostrar novamente ao abrir</span>
+        </label>
+        <div class="modal-footer-right">
+          <button id="btn-tutorial-open-guide" class="glass-btn glass-btn--sm" type="button">
+            Abrir Guia para IA
+          </button>
+          <button id="btn-done-tutorial" class="glass-btn glass-btn--primary glass-btn--sm" type="button">
+            Entendi, vamos lá!
+          </button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Floating banner shown automatically when external tools (e.g., Antigravity) update local JSON files -->
+  <div id="external-update-banner" class="external-update-banner glass-panel hidden" role="status" aria-live="polite">
+    <div class="external-update-text">
+      <strong>✨ Atualização detectada nos arquivos!</strong>
+      <span>O plano foi modificado externamente (ex.: Antigravity ou Git).</span>
+    </div>
+    <div class="external-update-actions">
+      <button id="btn-reload-external" class="glass-btn glass-btn--primary glass-btn--sm" type="button">
+        Atualizar agora
+      </button>
+      <button id="btn-dismiss-external" class="glass-btn glass-btn--sm" type="button">
+        Ignorar
+      </button>
+    </div>
+  </div>
+
+  <!-- Toast notifications container -->
+  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="/static/app.js?v=2" defer></script>
+</body>
+</html>

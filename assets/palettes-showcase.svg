@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 220" role="img" aria-label="4 Paletas Orgânicas do Folio: Terracota, Carmin, Botânico e Cítrico">
+  <!-- Card 1: Terracota & Limão -->
+  <g transform="translate(0, 8)">
+    <rect width="286" height="204" rx="22" fill="#fdf1ee" stroke="rgba(35,11,4,0.12)" stroke-width="1.5"/>
+    <rect x="14" y="14" width="258" height="72" rx="14" fill="#160a07"/>
+    <circle cx="42" cy="50" r="14" fill="#e34b22"/>
+    <circle cx="62" cy="50" r="14" fill="#cdef7f"/>
+    <circle cx="82" cy="50" r="14" fill="#73e84c"/>
+    <rect x="190" y="38" width="66" height="24" rx="12" fill="#f0653e"/>
+    <text x="223" y="54" text-anchor="middle" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="11" font-weight="700" fill="#190703">Dark</text>
+    <text x="20" y="118" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="18" font-weight="800" fill="#230b04">Terracota &amp; Limão</text>
+    <text x="20" y="139" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="13" fill="rgba(35,11,4,0.65)">Quente, editorial e vibrante</text>
+    <rect x="20" y="156" width="84" height="28" rx="14" fill="#e34b22"/>
+    <text x="62" y="174" text-anchor="middle" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="11" font-weight="700" fill="#fffaf8">Em foco</text>
+    <rect x="112" y="156" width="84" height="28" rx="14" fill="#73e84c"/>
+    <text x="154" y="174" text-anchor="middle" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="11" font-weight="700" fill="#0f2b05">Concluída</text>
+  </g>
+
+  <!-- Card 2: Carmin & Areia -->
+  <g transform="translate(304, 8)">
+    <rect width="286" height="204" rx="22" fill="#fcf7f8" stroke="rgba(25,9,10,0.12)" stroke-width="1.5"/>
+    <rect x="14" y="14" width="258" height="72" rx="14" fill="#140b0c"/>
+    <circle cx="42" cy="50" r="14" fill="#c14951"/>
+    <circle cx="62" cy="50" r="14" fill="#d9b590"/>
+    <circle cx="82" cy="50" r="14" fill="#d1b678"/>
+    <rect x="190" y="38" width="66" height="24" rx="12" fill="#dc6870"/>
+    <text x="223" y="54" text-anchor="middle" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="11" font-weight="700" fill="#1a0709">Dark</text>
+    <text x="20" y="118" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="18" font-weight="800" fill="#19090a">Carmin &amp; Areia</text>
+    <text x="20" y="139" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="13" fill="rgba(25,9,10,0.65)">Sofisticado e suave aos olhos</text>
+    <rect x="20" y="156" width="84" height="28" rx="14" fill="#c14951"/>
+    <text x="62" y="174" text-anchor="middle" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="11" font-weight="700" fill="#fffafa">Em foco</text>
+    <rect x="112" y="156" width="84" height="28" rx="14" fill="#d1b678"/>
+    <text x="154" y="174" text-anchor="middle" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="11" font-weight="700" fill="#271e07">Concluída</text>
+  </g>
+
+  <!-- Card 3: Botânico & Menta -->
+  <g transform="translate(608, 8)">
+    <rect width="286" height="204" rx="22" fill="#fbfcf7" stroke="rgba(9,12,4,0.12)" stroke-width="1.5"/>
+    <rect x="14" y="14" width="258" height="72" rx="14" fill="#0c1109"/>
+    <circle cx="42" cy="50" r="14" fill="#aac053"/>
+    <circle cx="62" cy="50" r="14" fill="#91d7a0"/>
+    <circle cx="82" cy="50" r="14" fill="#70cba8"/>
+    <rect x="190" y="38" width="66" height="24" rx="12" fill="#bdd365"/>
+    <text x="223" y="54" text-anchor="middle" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="11" font-weight="700" fill="#0f1703">Dark</text>
+    <text x="20" y="118" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="18" font-weight="800" fill="#090c04">Botânico &amp; Menta</text>
+    <text x="20" y="139" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="13" fill="rgba(9,12,4,0.65)">Orgânico, calmo e focado</text>
+    <rect x="20" y="156" width="84" height="28" rx="14" fill="#aac053"/>
+    <text x="62" y="174" text-anchor="middle" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="11" font-weight="700" fill="#111803">Em foco</text>
+    <rect x="112" y="156" width="84" height="28" rx="14" fill="#70cba8"/>
+    <text x="154" y="174" text-anchor="middle" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="11" font-weight="700" fill="#052117">Concluída</text>
+  </g>
+
+  <!-- Card 4: Cítrico & Ciano -->
+  <g transform="translate(912, 8)">
+    <rect width="286" height="204" rx="22" fill="#fbfbf0" stroke="rgba(21,19,5,0.12)" stroke-width="1.5"/>
+    <rect x="14" y="14" width="258" height="72" rx="14" fill="#10110c"/>
+    <circle cx="42" cy="50" r="14" fill="#6580d7"/>
+    <circle cx="62" cy="50" r="14" fill="#86d9e0"/>
+    <circle cx="82" cy="50" r="14" fill="#cccc3a"/>
+    <rect x="190" y="38" width="66" height="24" rx="12" fill="#7f97eb"/>
+    <text x="223" y="54" text-anchor="middle" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="11" font-weight="700" fill="#0a1026">Dark</text>
+    <text x="20" y="118" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="18" font-weight="800" fill="#151305">Cítrico &amp; Ciano</text>
+    <text x="20" y="139" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="13" fill="rgba(21,19,5,0.65)">Científico, limpo e pop</text>
+    <rect x="20" y="156" width="84" height="28" rx="14" fill="#6580d7"/>
+    <text x="62" y="174" text-anchor="middle" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="11" font-weight="700" fill="#f9fbff">Em foco</text>
+    <rect x="112" y="156" width="84" height="28" rx="14" fill="#cccc3a"/>
+    <text x="154" y="174" text-anchor="middle" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="11" font-weight="700" fill="#1b1b03">Concluída</text>
+  </g>
+</svg>

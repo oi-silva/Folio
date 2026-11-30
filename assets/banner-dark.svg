@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 340" role="img" aria-label="Folio — Plano de Estudos integrado ao NotebookLM">
+  <defs>
+    <linearGradient id="bgDark" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#160a07"/>
+      <stop offset="55%" stop-color="#1c0d09"/>
+      <stop offset="100%" stop-color="#120806"/>
+    </linearGradient>
+    <radialGradient id="orbAD" cx="20%" cy="20%" r="55%">
+      <stop offset="0%" stop-color="#f0653e" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#f0653e" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="orbBD" cx="85%" cy="22%" r="50%">
+      <stop offset="0%" stop-color="#cdef7f" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#cdef7f" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="orbCD" cx="62%" cy="92%" r="48%">
+      <stop offset="0%" stop-color="#73e84c" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#73e84c" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="terracotaD" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f0653e"/>
+      <stop offset="100%" stop-color="#e34b22"/>
+    </linearGradient>
+    <linearGradient id="sparkD" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#cdef7f"/>
+      <stop offset="100%" stop-color="#73e84c"/>
+    </linearGradient>
+    <pattern id="dotsDark" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="0.9" fill="#fdf1ee" fill-opacity="0.06"/>
+    </pattern>
+  </defs>
+
+  <!-- Outer dark espresso canvas -->
+  <rect width="1200" height="340" rx="28" fill="url(#bgDark)"/>
+  <rect width="1200" height="340" rx="28" fill="url(#orbAD)"/>
+  <rect width="1200" height="340" rx="28" fill="url(#orbBD)"/>
+  <rect width="1200" height="340" rx="28" fill="url(#orbCD)"/>
+  <rect width="1200" height="340" rx="28" fill="url(#dotsDark)"/>
+  <rect x="1" y="1" width="1198" height="338" rx="27" fill="none" stroke="rgba(253,241,238,0.12)" stroke-width="2"/>
+
+  <!-- Dark Liquid Glass hero plate -->
+  <rect x="44" y="38" width="1112" height="264" rx="24" fill="rgba(42,21,15,0.68)" stroke="rgba(253,241,238,0.14)" stroke-width="1.5"/>
+
+  <!-- Folio Open-Book + AI Sparkle Icon -->
+  <g transform="translate(88, 86)">
+    <rect width="168" height="168" rx="40" fill="#27130d" stroke="rgba(253,241,238,0.16)" stroke-width="2"/>
+    <path d="M30 114 C49 107 68 109 84 120 C100 109 119 107 138 114 L138 123 C119 116 100 118 84 129 C68 118 49 116 30 123 Z" fill="#000000" opacity="0.35"/>
+    <path d="M33 60 C51 55 70 58 81 69 L81 116 C70 107 51 104 33 110 Z" fill="url(#terracotaD)"/>
+    <path d="M135 60 C117 55 98 58 87 69 L87 116 C98 107 117 104 135 110 Z" fill="#fdf1ee"/>
+    <path d="M43 75 C54 73 65 75 74 79" fill="none" stroke="#fdf1ee" stroke-width="3.4" stroke-linecap="round" opacity="0.85"/>
+    <path d="M43 87 C54 85 65 87 74 91" fill="none" stroke="#fdf1ee" stroke-width="3.4" stroke-linecap="round" opacity="0.58"/>
+    <path d="M125 75 C114 73 103 75 94 79" fill="none" stroke="#e34b22" stroke-width="3.4" stroke-linecap="round" opacity="0.9"/>
+    <path d="M125 87 C114 85 103 87 94 91" fill="none" stroke="#230b04" stroke-width="3.4" stroke-linecap="round" opacity="0.45"/>
+    <path d="M84 24 C86 37 91 42 103 44 C91 46 86 51 84 64 C82 51 77 46 65 44 C77 42 82 37 84 24 Z" fill="url(#sparkD)" stroke="#160a07" stroke-width="2.6" stroke-linejoin="round"/>
+  </g>
+
+  <!-- Title, subtitle, and aesthetic feature pills -->
+  <g transform="translate(292, 92)">
+    <circle cx="6" cy="8" r="5" fill="#73e84c"/>
+    <text x="20" y="13" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13" font-weight="700" letter-spacing="1.4" fill="rgba(253,241,238,0.68)">LOCAL-FIRST · GIT-VERSIONED · LIQUID GLASS</text>
+
+    <text x="0" y="78" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, sans-serif" font-size="64" font-weight="800" letter-spacing="-2" fill="#fdf1ee">Folio</text>
+    <text x="0" y="114" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, sans-serif" font-size="22" font-weight="500" fill="rgba(253,241,238,0.75)">Plano de Estudos integrado ao NotebookLM, Gemini e Antigravity</text>
+
+    <!-- Feature pills -->
+    <g transform="translate(0, 138)">
+      <rect x="0" y="0" width="142" height="32" rx="16" fill="#f0653e"/>
+      <text x="71" y="21" text-anchor="middle" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#190703">App Windows 11</text>
+
+      <rect x="152" y="0" width="148" height="32" rx="16" fill="#cdef7f"/>
+      <text x="226" y="21" text-anchor="middle" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="13" font-weight="700" fill="#162203">Múltiplos Planos</text>
+
+      <rect x="310" y="0" width="156" height="32" rx="16" fill="rgba(253,241,238,0.08)" stroke="rgba(253,241,238,0.18)" stroke-width="1"/>
+      <text x="388" y="21" text-anchor="middle" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="13" font-weight="600" fill="#fdf1ee">Pomodoro + Clusters</text>
+
+      <rect x="476" y="0" width="128" height="32" rx="16" fill="rgba(253,241,238,0.08)" stroke="rgba(253,241,238,0.18)" stroke-width="1"/>
+      <text x="540" y="21" text-anchor="middle" font-family="-apple-system, 'Segoe UI', sans-serif" font-size="13" font-weight="600" fill="#fdf1ee">4 Paletas · MIT</text>
+    </g>
+  </g>
+
+  <!-- Subtle decorative cluster rings on far right -->
+  <g transform="translate(1045, 170)" opacity="0.92">
+    <circle cx="0" cy="0" r="68" fill="none" stroke="rgba(253,241,238,0.16)" stroke-width="1.5" stroke-dasharray="5 5"/>
+    <circle cx="0" cy="0" r="40" fill="none" stroke="rgba(240,101,62,0.55)" stroke-width="1.5"/>
+    <circle cx="-24" cy="-22" r="11" fill="#73e84c" stroke="#160a07" stroke-width="3"/>
+    <circle cx="28" cy="-12" r="14" fill="#f0653e" stroke="#160a07" stroke-width="3"/>
+    <circle cx="-4" cy="30" r="9" fill="#cdef7f" stroke="#160a07" stroke-width="3"/>
+  </g>
+</svg>

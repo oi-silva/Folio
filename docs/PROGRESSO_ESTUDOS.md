@@ -1,0 +1,24 @@
+# Progresso de Estudos — Plano de Estudos
+*Última atualização: 2026-11-30*
+
+## 1. Métricas Gerais
+- **Tarefas concluídas:** 1 / 6 (17%)
+- **Tempo total registrado:** 0h 25m
+- **Dias ativos (não ocultos):** 3
+
+## 2. Tópicos Concluídos
+- **[2026-11-29] Conhecer o ciclo de status (clique na tag ao lado)** (`15m`) — Tarefa modelo demonstrando conclusão e notas por tarefa.
+
+## 3. Pendências e Gargalos
+- **[2026-11-29] Testar 'Empurrar pendências' ou arrastar esta tarefa** (`pending`, `0m` gastos) — Pronta para testar o rollover para Hoje.
+- **[2026-11-30] Testar o Pomodoro em foco ou em Modo Livre** (`in_progress`, `10m` gastos) — Em andamento.
+- **[2026-11-30] Personalizar tema e API do Gemini na engrenagem (⚙)** (`pending`, `0m` gastos) — Pendente.
+- **[2026-11-30] Copiar contexto para o NotebookLM ou outra IA** (`pending`, `0m` gastos) — Pendente.
+- **[2026-12-01] Criar seu primeiro plano real de estudos** (`pending`, `0m` gastos) — Planejada para amanhã.
+
+## 4. Dificuldades Recorrentes
+Nenhuma dificuldade registrada até o momento.
+
+## 5. Foco Recomendado para a Próxima Sessão
+- Explorar as interações básicas do Folio (Pomodoro, notas por tarefa, temas e guia para IA).
+- Criar o primeiro plano real de estudos pelo seletor de planos no cabeçalho.

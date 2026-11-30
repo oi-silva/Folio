@@ -1,0 +1,36 @@
+# Python & Virtual Environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+.venv-win/
+venv/
+ENV/
+.pytest_cache/
+
+# Secrets & Local Environment
+.env
+.env.local
+.env.*.local
+
+# Local Runtime State & User Preferences
+.webview_profile/
+data/ui_prefs.json
+data/plans.json
+data/plans/
+data/.*.tmp
+docs/.*.tmp
+tracker.log
+*.log
+
+# Build & Packaging Artifacts
+build/
+dist/
+*.spec
+static/app_icon.ico
+
+# OS & Editor Files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

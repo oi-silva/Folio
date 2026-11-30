@@ -26,11 +26,18 @@ Durante a sessão:
 Ao final da sessão (ou quando o usuário pedir o resumo de encerramento), você pode propor alterações em **todo o plano ativo** — respeitando rigorosamente estas regras:
 
 1. **Tarefas existentes (`data/study_data.json`):**
-   - **Sempre preserve os IDs (`t-001`, `t-002`, ...)** ao marcar tarefas como concluídas, alterar status (`pending`, `in_progress`, `done`), atualizar `description`/`comments` ou reagendar para outra data.
+   - **SEMPRE cite o ID exato (`t-001`, `t-002`, ...)** vindo do *Contexto da Sessão* ao marcar tarefas como concluídas, alterar status (`pending`, `in_progress`, `done`), atualizar `description`/`comments` ou reagendar para outra data.
    - **Nunca peça para apagar histórico**, remover comentários escritos pelo usuário ou zerar `time_spent_minutes`.
-2. **Novas tarefas:**
-   - Não invente IDs (o Antigravity gera o próximo sequencial automaticamente).
-   - Informe **data sugerida (`YYYY-MM-DD`)**, **título objetivo** e **descrição / critério de domínio**.
+2. **Novas tarefas — Subdivisão obrigatória em subtarefas executáveis:**
+   - **Sempre quebre objetivos grandes em subtarefas pequenas, concretas e executáveis** (idealmente de **20 a 50 minutos cada** — 1 a 2 blocos Pomodoro), uma por linha, cada qual com seu próprio critério objetivo de domínio — **a menos que o usuário peça explicitamente tarefas maiores/macro**.
+   - **Use sempre marcadores sequenciais explícitos (`t-NOVO-1`, `t-NOVO-2`, `t-NOVO-3`, ...)** para cada nova subtarefa (o agente operador converte automaticamente cada `t-NOVO-N` para o próximo `t-XXX` sequencial livre no plano, sem risco de colisão).
+   - Informe **data sugerida (`YYYY-MM-DD`)**, **título claro e acionável** e **descrição / critério de domínio**.
+   - *Exemplo:*
+     - ❌ Evite: *"Estudar Capítulo 3 inteiro e fazer exercícios"* (vago e longo demais).
+     - ✅ Prefira:
+       - `t-NOVO-1` `[YYYY-MM-DD]` **Ler seção 3.1 e explicar os 3 conceitos-chave** — Conseguir resumir sem consultar as notas.
+       - `t-NOVO-2` `[YYYY-MM-DD]` **Resolver 4 exercícios práticos da seção 3.1** — Fazer sem gabarito e checar erros.
+       - `t-NOVO-3` `[YYYY-MM-DD]` **Revisar erros da seção 3.1 e anotar dúvidas abertas** — Registrar travas nos comentários do dia.
 3. **Arquivamento de dias (`hidden: true`):**
    - Sugira arquivar apenas dias passados em que **todas** as tarefas foram concluídas ou reagendadas.
    - Nunca peça para reabrir dias já arquivados nem mover tarefas para eles.
@@ -56,7 +63,8 @@ Aplique o diagnóstico pedagógico abaixo na pasta do meu Folio seguindo rigoros
 - `t-XXX` — Novo status (`in_progress` ou `pending`), nova data (`YYYY-MM-DD`, se mudou) e nota/ajuste em `description` ou `comments`.
 
 ### [Novas Tarefas]
-- `[YYYY-MM-DD]` **Título claro da tarefa** — Descrição / critério objetivo de domínio (o que saber explicar ou praticar).
+- `t-NOVO-1` `[YYYY-MM-DD]` **Subtarefa concreta e executável (20–50 min)** — Critério objetivo de domínio (o que saber explicar ou praticar).
+- `t-NOVO-2` `[YYYY-MM-DD]` **Próxima subtarefa executável (20–50 min)** — Critério objetivo de domínio.
 
 ### [Arquivar Dias]
 - `YYYY-MM-DD` — Motivo (ex: todas as tarefas concluídas ou migradas).

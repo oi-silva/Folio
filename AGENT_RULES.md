@@ -67,7 +67,8 @@ Nunca altere os nomes das chaves nem adicione campos fora do contrato (o backend
 
 ### 2.2. Regras de Edição
 * **Nunca apague histórico:** Nunca remova dias passados, comentários escritos pelo usuário (tanto no dia quanto em `task.comments`) ou valores acumulados em `time_spent_minutes`.
-* **Preserve IDs existentes:** Ao mover uma tarefa de um dia para outro ou editar sua descrição/comentário, mantenha o mesmo `id`. Para novas tarefas, continue a maior sequência numérica existente em todos os dias (`t-002`, `t-003`, etc.).
+* **Preserve IDs existentes e converta marcadores provisórios:** Ao mover uma tarefa de um dia para outro ou editar sua descrição/comentário, mantenha o mesmo `id`. Para novas tarefas — inclusive quando o diagnóstico do Tutor trouxer marcadores como `t-NOVO-1`, `t-NOVO-2` ou um `t-XXX` em conflito — gere sempre a próxima sequência numérica livre considerando todos os dias (`t-002`, `t-003`, etc.).
+* **Granularidade executável por padrão:** Ao criar ou reorganizar tarefas do dia, subdivida temas amplos em subtarefas menores, concretas e executáveis (~20 a 50 minutos cada, 1 a 2 Pomodoros), cada uma como sua própria tarefa `t-XXX` — **a menos que o usuário peça explicitamente tarefas maiores/macro**.
 * **Respeite `hidden: true`:** Dias marcados como `hidden: true` são considerados encerrados/arquivados pelo usuário. Não reabra esses dias nem mova novas tarefas para eles. Só marque um dia passado como `hidden: true` quando todas as suas tarefas estiverem concluídas ou reagendadas e isso for solicitado.
 * **Atualize o timestamp:** Sempre atualize `meta.last_updated` com a data e hora atuais (ISO 8601 `YYYY-MM-DDTHH:MM:SS`) ao salvar o arquivo.
 * **Ordenação:** Mantenha o array `days` sempre ordenado cronologicamente pela chave `date` (da mais antiga para a mais recente), sem datas duplicadas.

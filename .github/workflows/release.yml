@@ -46,7 +46,10 @@ jobs:
           $smokeDir = Join-Path $env:RUNNER_TEMP "folio-exe-smoke"
           if (Test-Path $smokeDir) { Remove-Item -Recurse -Force $smokeDir }
           New-Item -ItemType Directory -Path $smokeDir | Out-Null
+          $startupLog = Join-Path $smokeDir "folio_startup_error.log"
           $env:FOLIO_DATA_DIR = $smokeDir
+          $env:FOLIO_HEADLESS = "1"
+          $env:FOLIO_STARTUP_LOG = $startupLog
           $exePath = (Resolve-Path "dist\Folio.exe").Path
           $proc = Start-Process -FilePath $exePath -WorkingDirectory $smokeDir -PassThru
           try {
@@ -64,6 +67,14 @@ jobs:
                 Start-Sleep -Milliseconds 500
               }
             }
+            if (-not $ready) {
+              if (Test-Path $startupLog) {
+                Write-Host "=== Folio.exe startup error log ==="
+                Get-Content $startupLog
+              }
+              $exitInfo = if ($proc.HasExited) { $proc.ExitCode } else { 'still-running' }
+              throw "Folio.exe failed to serve /api/plans and /api/data within 25s (hasExited=$($proc.HasExited), exitCode=$exitInfo)"
+            }
             if (-not (Test-Path (Join-Path $smokeDir "AGENT_RULES.md"))) {
               throw "bootstrap_frozen_workspace did not create AGENT_RULES.md"
             }
@@ -73,21 +84,20 @@ jobs:
             if (Test-Path (Join-Path $smokeDir "data\study_data.json")) {
               throw "bootstrap_frozen_workspace unexpectedly created legacy root data/study_data.json"
             }
-            if (-not $ready) {
-              $exitInfo = if ($proc.HasExited) { $proc.ExitCode } else { 'still-running' }
-              throw "Folio.exe failed to serve /api/plans and /api/data within 25s (hasExited=$($proc.HasExited), exitCode=$exitInfo)"
-            }
-            if ($proc.HasExited) {
-              if ($proc.ExitCode -ne 0) {
-                throw "Folio.exe exited unexpectedly with exit code $($proc.ExitCode) after serving HTTP"
+            if ($proc.HasExited -and $proc.ExitCode -ne 0) {
+              if (Test-Path $startupLog) {
+                Write-Host "=== Folio.exe startup error log ==="
+                Get-Content $startupLog
               }
-              Write-Warning "Folio.exe exited cleanly (exit code 0) after serving HTTP and bootstrapping workspace; Edge WebView2 GUI may be unavailable on headless runner."
+              throw "Folio.exe exited unexpectedly with exit code $($proc.ExitCode) after serving HTTP"
             }
           } finally {
             if ($proc -and -not $proc.HasExited) {
               Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
             }
             Remove-Item Env:FOLIO_DATA_DIR -ErrorAction SilentlyContinue
+            Remove-Item Env:FOLIO_HEADLESS -ErrorAction SilentlyContinue
+            Remove-Item Env:FOLIO_STARTUP_LOG -ErrorAction SilentlyContinue
           }
 
       - name: Package Folio-Windows-Starter.zip

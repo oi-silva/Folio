@@ -12,6 +12,7 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 from pathlib import Path
 
 import uvicorn
@@ -313,8 +314,55 @@ def _prompt_frozen_workspace_dir(exe_dir: Path) -> Path:
     return chosen_dir
 
 
+def _ensure_stdio_streams() -> None:
+    """Ensure sys.stdout and sys.stderr are valid streams in PyInstaller --windowed and pythonw.exe runs."""
+    if sys.stdout is None:
+        sys.stdout = open(os.devnull, "w", encoding="utf-8")
+    if sys.stderr is None:
+        sys.stderr = open(os.devnull, "w", encoding="utf-8")
+
+
+def _is_headless_mode() -> bool:
+    """Return True when FOLIO_HEADLESS is explicitly enabled (used by CI smoke tests)."""
+    return os.getenv("FOLIO_HEADLESS", "").strip().lower() in {"1", "true", "yes"}
+
+
+def _log_startup_error(exc: BaseException) -> None:
+    """Persist startup tracebacks when FOLIO_STARTUP_LOG is configured or when running frozen."""
+    log_env = os.getenv("FOLIO_STARTUP_LOG", "").strip()
+    if log_env:
+        log_path = Path(log_env)
+    elif getattr(sys, "frozen", False):
+        data_dir = os.getenv("FOLIO_DATA_DIR", "").strip()
+        base = Path(data_dir) if data_dir else Path(sys.executable).resolve().parent
+        log_path = base / "folio_startup_error.log"
+    else:
+        return
+
+    try:
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        details = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
+        log_path.write_text(details, encoding="utf-8")
+    except Exception:
+        pass
+
+
 def main() -> None:
     """Start FastAPI in a background thread, show native window, and exit cleanly on window close."""
+    _ensure_stdio_streams()
+    try:
+        _run_desktop_app()
+    except SystemExit as exc:
+        if exc.code not in (None, 0):
+            _log_startup_error(exc)
+        raise
+    except BaseException as exc:
+        _log_startup_error(exc)
+        raise
+
+
+def _run_desktop_app() -> None:
+    """Internal desktop bootstrap sequence."""
     if sys.platform == "win32":
         # Give Folio its own Windows 11 taskbar identity instead of grouping under Python
         try:
@@ -338,18 +386,33 @@ def main() -> None:
         fastapi_app,
         host=HOST,
         port=port,
+        log_config=None,
         log_level="warning",
         access_log=False,
+        use_colors=False,
     )
     server = uvicorn.Server(config)
 
     # Run uvicorn in a background thread; disable signal handlers because it is not the main thread
     server.install_signal_handlers = lambda: None  # type: ignore[method-assign]
-    server_thread = threading.Thread(target=server.run, name="study-tracker-uvicorn", daemon=True)
+    server_errors: list[BaseException] = []
+
+    def _run_server() -> None:
+        try:
+            server.run()
+        except BaseException as exc:
+            server_errors.append(exc)
+            _log_startup_error(exc)
+
+    server_thread = threading.Thread(target=_run_server, name="study-tracker-uvicorn", daemon=True)
     server_thread.start()
 
     if not wait_for_server(HOST, port):
         server.should_exit = True
+        if server_errors:
+            raise RuntimeError(
+                f"Study Tracker backend crashed during startup: {server_errors[0]}"
+            ) from server_errors[0]
         raise RuntimeError(f"Study Tracker backend failed to start on http://{HOST}:{port}")
 
     # Persist WebView2 storage locally so selected palette, dark/light mode, and glass prefs survive restarts
@@ -364,6 +427,18 @@ def main() -> None:
         min_size=(760, 560),
         background_color="#fdf1ee",
     )
+
+    if _is_headless_mode():
+        # CI smoke-test mode: keep the real frozen FastAPI server alive without requiring a GUI desktop session
+        try:
+            while server_thread.is_alive():
+                server_thread.join(timeout=0.5)
+        except KeyboardInterrupt:
+            pass
+        finally:
+            server.should_exit = True
+            server_thread.join(timeout=2.5)
+        return
 
     def _on_closed() -> None:
         server.should_exit = True

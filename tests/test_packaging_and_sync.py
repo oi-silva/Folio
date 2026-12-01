@@ -241,6 +241,9 @@ def test_build_exe_command_includes_google_genai_and_skips_installed_pyinstaller
     joined = " ".join(cmd)
     assert "--hidden-import google.genai" in joined
     assert "--collect-submodules google.genai" in joined
+    assert "--collect-submodules uvicorn" in joined
+    assert "--hidden-import uvicorn.loops.asyncio" in joined
+    assert "--paths" in joined
     assert "--collect-all webview" in joined
 
     calls: list[list[str]] = []
@@ -439,3 +442,46 @@ def test_vbs_scripts_use_utf16_bom_for_non_ascii_portuguese_paths(
 
     assert str(accented_dir) in captured_vbs[0][1]
     assert str(accented_dir) in captured_vbs[1][1]
+
+
+def test_desktop_windowed_stdio_guard_and_headless_helpers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Windowed PyInstaller runs (stdout/stderr=None) must safely configure uvicorn and log errors."""
+    import uvicorn
+
+    monkeypatch.setattr(desktop.sys, "stdout", None)
+    monkeypatch.setattr(desktop.sys, "stderr", None)
+    desktop._ensure_stdio_streams()
+    try:
+        assert desktop.sys.stdout is not None
+        assert desktop.sys.stderr is not None
+        assert desktop.sys.stdout.isatty() is False
+        cfg = uvicorn.Config(
+            "app.main:app",
+            host=desktop.HOST,
+            port=8000,
+            log_config=None,
+            log_level="warning",
+            access_log=False,
+            use_colors=False,
+        )
+        assert cfg.log_config is None
+    finally:
+        if desktop.sys.stdout is not None:
+            desktop.sys.stdout.close()
+        if desktop.sys.stderr is not None:
+            desktop.sys.stderr.close()
+
+    monkeypatch.delenv("FOLIO_HEADLESS", raising=False)
+    assert desktop._is_headless_mode() is False
+    monkeypatch.setenv("FOLIO_HEADLESS", "1")
+    assert desktop._is_headless_mode() is True
+
+    log_file = tmp_path / "startup.log"
+    monkeypatch.setenv("FOLIO_STARTUP_LOG", str(log_file))
+    try:
+        raise RuntimeError("boom-startup")
+    except RuntimeError as exc:
+        desktop._log_startup_error(exc)
+    assert "boom-startup" in log_file.read_text(encoding="utf-8")

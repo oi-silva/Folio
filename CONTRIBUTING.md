@@ -34,7 +34,7 @@ Obrigado pelo interesse em contribuir com o **Folio**! Toda melhoria — desde c
 
 - **Privacidade & Local-First:** nunca faça commit de arquivos `.env`, chaves de API ou dados pessoais de estudo. O repositório deve manter apenas o conjunto inicial genérico em `data/`.
 - **Comentários de código em inglês:** mantenha comentários técnicos e docstrings em inglês para facilitar contribuições internacionais. A interface e a documentação inicial estão em português (`PT-BR`), com internacionalização (`PT-BR` / `EN`) planejada no roadmap.
-- **Arquitetura leve:** priorize HTML/CSS/JS puro no frontend (sem build step obrigatório) e escrita atômica no backend (`atomic_write_text` / `atomic_write_json`).
+- **Arquitetura leve:** priorize HTML/CSS/JS puro no frontend (sem build step obrigatório) e escrita atômica no backend (`atomic_write_text`).
 - **Testes:** toda nova rota ou regra de negócio no backend deve vir acompanhada de testes em `tests/test_api.py`.
 
 ## Fluxo de Pull Request

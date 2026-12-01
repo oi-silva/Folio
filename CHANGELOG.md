@@ -11,6 +11,22 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o 
 - Documentação em inglês (`README.en.md` e tutorial em inglês).
 - Exportação de estatísticas semanais de estudo.
 
+## [1.2.0] - 2026-12-01
+
+### Adicionado
+- **Isolamento Multi-Plano (Fonte Única de Verdade):** cada plano agora vive exclusivamente em `data/plans/<plan_id>/`, eliminando os espelhos duplicados na raiz e prevenindo misturas ou sobrescritas entre planos por agentes de IA ou race conditions da interface.
+- **Migração automática segura:** arquivos legados pré-existentes na raiz são migrados com segurança para `data/plans/<plan_id>/` e preservados em `data/.backups/legacy-root-migration/`.
+- **Backups rotativos automáticos (`data/.backups/<plan_id>/`):** até 5 snapshots por plano salvos automaticamente antes de gravações ou exclusões.
+- **Carimbo `Plano-alvo` + Trava Anti-Mistura:** `Contexto da Sessão`, `docs/GUIA_NOTEBOOKLM.md`, `AGENT_RULES.md`, `AGENTS.md`, `CLAUDE.md` e `.agents/rules/folio-operator.md` passam a exigir conferência explícita do plano-alvo antes de editar.
+- **Ordenação de tarefas dentro do mesmo dia:** botões **`↑` / `↓`** e **arrastar e soltar** na mesma lista, mantendo a ordem persistida no plano sem afetar outros dias ou planos.
+- **Desfazer (`↩`) e Refazer (`↪`) global (`Ctrl+Z` / `Ctrl+Y`):** histórico unificado de até 50 passos por plano cobrindo qualquer edição (tarefas, descrições, posicionamento, comentários agrupados por edição, Pomodoro e aba Referências & Metas) + ação rápida **Desfazer** direto nos toasts de ações sensíveis.
+- **Suíte ampliada para 50 testes automatizados** (`tests/test_api.py` + `tests/test_packaging_and_sync.py`) cobrindo isolamento multi-plano, backups rotativos, migração legada, ordenação de tarefas, restauração de snapshots Undo/Redo, Pomodoro, multi-IA e empacotamento/instalador Windows.
+
+### Corrigido
+- `DELETE /api/plans/{plan_id}` agora retorna `404` para IDs inexistentes/inválidos antes de validar se é o único plano restante (`400`).
+- Commit/rollback atômico em `loadInitialData()` e preservação do `loadedPlanId` em `openPlanModal` / `renderPlansSwitcher` e gravações (`?plan_id=...`).
+- Melhorias no instalador/desinstalador Windows (`utf-16` com BOM nos scripts `.vbs` para caminhos com acentos, `cwd` no diretório pai na limpeza do desinstalador e suporte a OneDrive Desktop).
+
 ## [1.1.0] - 2026-11-30
 
 ### Adicionado

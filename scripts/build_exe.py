@@ -6,6 +6,7 @@ Run using the Windows virtual environment Python:
 
 from __future__ import annotations
 
+import importlib.util
 import os
 import subprocess
 import sys
@@ -18,22 +19,19 @@ if str(ROOT) not in sys.path:
 from scripts.generate_icon import generate_ico_file
 
 
-def main() -> None:
-    """Compile Folio into a single windowed Windows executable with embedded icon and assets."""
-    if sys.platform != "win32":
-        raise SystemExit(
-            "Execute este script com o Python nativo do Windows (ex: .venv-win\\Scripts\\python.exe scripts\\build_exe.py)."
-        )
+def ensure_pyinstaller() -> None:
+    """Install PyInstaller only if it is not already available in the current environment."""
+    if importlib.util.find_spec("PyInstaller") is None:
+        print("==> 2/3 Instalando PyInstaller no ambiente Windows...")
+        subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "pyinstaller"], check=True)
+    else:
+        print("==> 2/3 PyInstaller ja instalado no ambiente Windows.")
 
-    print("==> 1/3 Gerando icone oficial Folio (static/app_icon.ico)...")
-    ico_path = generate_ico_file(ROOT / "static" / "app_icon.ico")
 
-    print("==> 2/3 Garantindo PyInstaller instalado no ambiente Windows...")
-    subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "pyinstaller"], check=True)
-
-    print("==> 3/3 Compilando dist/Folio.exe (pode levar ~30-60s)...")
+def build_pyinstaller_command(root: Path, ico_path: Path) -> list[str]:
+    """Build the PyInstaller CLI invocation with bundled assets, webview, and google.genai."""
     sep = os.pathsep  # ';' on Windows
-    cmd = [
+    return [
         sys.executable,
         "-m",
         "PyInstaller",
@@ -46,21 +44,25 @@ def main() -> None:
         "--icon",
         str(ico_path),
         "--add-data",
-        f"{ROOT / 'static'}{sep}static",
+        f"{root / 'static'}{sep}static",
         "--add-data",
-        f"{ROOT / 'AGENT_RULES.md'}{sep}.",
+        f"{root / 'AGENT_RULES.md'}{sep}.",
         "--add-data",
-        f"{ROOT / 'AGENTS.md'}{sep}.",
+        f"{root / 'AGENTS.md'}{sep}.",
         "--add-data",
-        f"{ROOT / 'CLAUDE.md'}{sep}.",
+        f"{root / 'CLAUDE.md'}{sep}.",
         "--add-data",
-        f"{ROOT / '.agents'}{sep}.agents",
+        f"{root / '.agents'}{sep}.agents",
         "--add-data",
-        f"{ROOT / 'docs' / 'GUIA_NOTEBOOKLM.md'}{sep}docs",
+        f"{root / 'docs' / 'GUIA_NOTEBOOKLM.md'}{sep}docs",
         "--add-data",
-        f"{ROOT / 'docs' / 'TUTORIAL.md'}{sep}docs",
+        f"{root / 'docs' / 'TUTORIAL.md'}{sep}docs",
         "--collect-all",
         "webview",
+        "--hidden-import",
+        "google.genai",
+        "--collect-submodules",
+        "google.genai",
         "--hidden-import",
         "uvicorn.logging",
         "--hidden-import",
@@ -83,14 +85,30 @@ def main() -> None:
         "uvicorn.lifespan",
         "--hidden-import",
         "uvicorn.lifespan.on",
-        str(ROOT / "app" / "desktop.py"),
+        str(root / "app" / "desktop.py"),
     ]
+
+
+def main() -> None:
+    """Compile Folio into a single windowed Windows executable with embedded icon and assets."""
+    if sys.platform != "win32":
+        raise SystemExit(
+            "Execute este script com o Python nativo do Windows (ex: .venv-win\\Scripts\\python.exe scripts\\build_exe.py)."
+        )
+
+    print("==> 1/3 Gerando icone oficial Folio (static/app_icon.ico)...")
+    ico_path = generate_ico_file(ROOT / "static" / "app_icon.ico")
+
+    ensure_pyinstaller()
+
+    print("==> 3/3 Compilando dist/Folio.exe (pode levar ~30-60s)...")
+    cmd = build_pyinstaller_command(ROOT, ico_path)
 
     subprocess.run(cmd, cwd=str(ROOT), check=True)
     exe_path = ROOT / "dist" / "Folio.exe"
     print(f"\nPronto! Executavel unico gerado em: {exe_path}")
-    print("Basta colocar Folio.exe em qualquer pasta (ex: C:\\Users\\...\\Folio) e dar 2 cliques!")
-    print("Na 1a execucao ele cria automaticamente data/, docs/ e AGENT_RULES.md ao lado do .exe.")
+    print("Basta colocar Folio.exe em qualquer pasta (ex: Documentos\\Folio) e dar 2 cliques!")
+    print("Na 1a execucao ele cria automaticamente data/plans.json, data/plans/plan-001/, docs/ e AGENT_RULES.md.")
 
 
 if __name__ == "__main__":

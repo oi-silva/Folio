@@ -3,6 +3,11 @@
 from __future__ import annotations
 
 import json
+import os
+import shutil
+import subprocess
+import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -536,3 +541,546 @@ def test_ai_safety_rule_files_exist() -> None:
     for rel in ("AGENT_RULES.md", "AGENTS.md", "CLAUDE.md", ".agents/rules/folio-operator.md"):
         content = (repo_root / rel).read_text(encoding="utf-8")
         assert "AGENT_RULES.md" in content or "Fronteira de Segurança" in content
+
+
+def test_external_active_plan_switch_does_not_overwrite_other_plan(
+    isolated_client: tuple[TestClient, Path],
+) -> None:
+    """Explicit ?plan_id saves must never contaminate another plan even after external active_plan_id switch."""
+    client, tmp_path = isolated_client
+
+    # Bootstrap plan-001 ("Física") and create plan-002 ("Inglês", now active)
+    p1 = client.get("/api/plans").json()
+    p1_id = p1["active_plan_id"]
+    client.patch(f"/api/plans/{p1_id}", json={"name": "Física"})
+
+    p2 = client.post("/api/plans", json={"name": "Inglês", "starter_template": False}).json()
+    p2_id = p2["active_plan_id"]
+    assert p2_id != p1_id
+    assert p2_id == "plan-002"
+
+    # Simulate Scenario 2/3: active_plan_id is plan-002, but UI tab still edits plan-001 via ?plan_id=plan-001
+    p1_data = client.get(f"/api/data?plan_id={p1_id}").json()
+    p1_data["meta"]["project_name"] = "Física Quântica"
+    p1_data["days"][0]["tasks"].append(
+        {
+            "id": "t-099",
+            "title": "Equação de Schrödinger",
+            "description": "Isolada no plano 1",
+            "status": "pending",
+            "time_spent_minutes": 0,
+        }
+    )
+    saved_p1 = client.post(f"/api/data?plan_id={p1_id}", json=p1_data)
+    assert saved_p1.status_code == 200
+
+    saved_refs = client.post(
+        f"/api/references?plan_id={p1_id}",
+        json={"papers": [{"id": "p-001", "title": "Paper Física", "status": "reading", "optional": False}]},
+    )
+    assert saved_refs.status_code == 200
+
+    # plan-001 must have the updates (including plan name in plans.json), while plan-002 stays untouched
+    assert client.get(f"/api/data?plan_id={p1_id}").json()["meta"]["project_name"] == "Física Quântica"
+    p2_data = client.get(f"/api/data?plan_id={p2_id}").json()
+    assert p2_data["meta"]["project_name"] == "Inglês"
+    assert all(t["id"] != "t-099" for d in p2_data["days"] for t in d["tasks"])
+    assert client.get(f"/api/references?plan_id={p2_id}").json()["papers"] == []
+
+    plans_after = client.get("/api/plans").json()
+    assert plans_after["active_plan_id"] == p2_id
+    assert next(p for p in plans_after["plans"] if p["id"] == p1_id)["name"] == "Física Quântica"
+    assert next(p for p in plans_after["plans"] if p["id"] == p2_id)["name"] == "Inglês"
+
+    # No editable root mirrors remain
+    assert not (tmp_path / "data" / "study_data.json").exists()
+    assert not (tmp_path / "data" / "references_data.json").exists()
+    assert not (tmp_path / "docs" / "PROGRESSO_ESTUDOS.md").exists()
+    assert not (tmp_path / "docs" / "REFERENCIAS_E_METAS.md").exists()
+
+
+def test_direct_plan_folder_edit_survives_plan_switch(
+    isolated_client: tuple[TestClient, Path],
+) -> None:
+    """Direct edits to data/plans/plan-001/study_data.json must survive switching plans and trigger data-version."""
+    client, tmp_path = isolated_client
+
+    p1_id = client.get("/api/plans").json()["active_plan_id"]
+    p2_id = client.post("/api/plans", json={"name": "Plano B", "starter_template": False}).json()[
+        "active_plan_id"
+    ]
+    client.post("/api/plans/activate", json={"plan_id": p1_id})
+    v_before = client.get("/api/data-version").json()["version"]
+
+    # Simulate an AI agent editing data/plans/plan-001/study_data.json directly on disk
+    p1_file = tmp_path / "data" / "plans" / p1_id / "study_data.json"
+    disk_json = json.loads(p1_file.read_text(encoding="utf-8"))
+    disk_json["days"][0]["comments"] = "Edição direta do agente no plano 1"
+    p1_file.write_text(json.dumps(disk_json, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    v_after = client.get("/api/data-version").json()["version"]
+    assert v_after != v_before
+
+    # Switch to Plan B and back to Plan 1 — direct edit must remain 100% preserved
+    assert client.post("/api/plans/activate", json={"plan_id": p2_id}).status_code == 200
+    assert client.post("/api/plans/activate", json={"plan_id": p1_id}).status_code == 200
+    reloaded = client.get(f"/api/data?plan_id={p1_id}").json()
+    assert reloaded["days"][0]["comments"] == "Edição direta do agente no plano 1"
+
+
+def test_rolling_backups_created_on_save(isolated_client: tuple[TestClient, Path]) -> None:
+    """Saves in multi-plan mode must keep at most 5 rolling backups per filename in data/.backups/<plan_id>/."""
+    client, tmp_path = isolated_client
+    plan_id = client.get("/api/plans").json()["active_plan_id"]
+    study_payload = client.get(f"/api/data?plan_id={plan_id}").json()
+
+    for idx in range(7):
+        study_payload["days"][0]["comments"] = f"Revisão {idx}"
+        assert client.post(f"/api/data?plan_id={plan_id}", json=study_payload).status_code == 200
+        assert (
+            client.post(
+                f"/api/references?plan_id={plan_id}",
+                json={"doubts": f"Dúvida {idx}"},
+            ).status_code
+            == 200
+        )
+
+    backup_dir = tmp_path / "data" / ".backups" / plan_id
+    study_backups = sorted(backup_dir.glob("*_study_data.json"))
+    refs_backups = sorted(backup_dir.glob("*_references_data.json"))
+    assert len(study_backups) == 5
+    # First references POST happened when references_data.json didn't exist yet (6 overwrites -> capped at 5)
+    assert len(refs_backups) == 5
+
+
+def test_legacy_root_migration_moves_files_safely(
+    isolated_client: tuple[TestClient, Path],
+) -> None:
+    """Legacy root files should sync when newer & matching project_name, and never overwrite mismatched plans."""
+    client, tmp_path = isolated_client
+
+    # Part (a): Bootstrap plans.json first, then place a newer matching root file and verify sync + archive
+    p1_id = client.get("/api/plans").json()["active_plan_id"]
+    plan_folder = tmp_path / "data" / "plans" / p1_id
+    root_study = tmp_path / "data" / "study_data.json"
+    root_refs = tmp_path / "data" / "references_data.json"
+    root_prog = tmp_path / "docs" / "PROGRESSO_ESTUDOS.md"
+    root_refs_md = tmp_path / "docs" / "REFERENCIAS_E_METAS.md"
+
+    time.sleep(0.01)
+    matching_payload = json.loads(json.dumps(SAMPLE_DATA))
+    matching_payload["days"][0]["comments"] = "Migrado com segurança da raiz"
+    root_study.write_text(json.dumps(matching_payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    root_refs.write_text(json.dumps({"doubts": "Dúvida raiz"}), encoding="utf-8")
+    root_prog.write_text("# Progresso Raiz\n", encoding="utf-8")
+    root_refs_md.write_text("# Refs Raiz\n", encoding="utf-8")
+
+    loaded = client.get(f"/api/data?plan_id={p1_id}").json()
+    assert loaded["days"][0]["comments"] == "Migrado com segurança da raiz"
+    assert not root_study.exists()
+    assert not root_refs.exists()
+    assert not root_prog.exists()
+    assert not root_refs_md.exists()
+
+    migration_root = tmp_path / "data" / ".backups" / "legacy-root-migration"
+    batches = list(migration_root.iterdir())
+    assert len(batches) >= 1
+    assert any((b / "study_data.json").exists() for b in batches)
+
+    # Part (b): Mismatched project_name in stale root file must NOT overwrite active plan
+    p2_id = client.post("/api/plans", json={"name": "Inglês", "starter_template": False}).json()[
+        "active_plan_id"
+    ]
+    mismatched_payload = json.loads(json.dumps(SAMPLE_DATA))
+    mismatched_payload["meta"]["project_name"] = "Física Antiga"
+    mismatched_payload["days"][0]["comments"] = "NÃO DEVE SOBRESCREVER INGLÊS"
+    root_study.write_text(json.dumps(mismatched_payload, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    p2_after = client.get(f"/api/data?plan_id={p2_id}").json()
+    assert p2_after["meta"]["project_name"] == "Inglês"
+    assert p2_after["days"][0]["comments"] != "NÃO DEVE SOBRESCREVER INGLÊS"
+    assert not root_study.exists()
+    assert (plan_folder / "study_data.json").exists()
+
+
+def test_invalid_plan_id_returns_404(isolated_client: tuple[TestClient, Path]) -> None:
+    """Unknown or invalid/path-traversal plan_id values must return HTTP 404 across all plan endpoints."""
+    client, _ = isolated_client
+    client.get("/api/plans")
+
+    for bad_id in ("plan-999", "../secret", "bad.id"):
+        assert client.get(f"/api/data?plan_id={bad_id}").status_code == 404
+        assert client.post(f"/api/data?plan_id={bad_id}", json=SAMPLE_DATA).status_code == 404
+        assert client.get(f"/api/references?plan_id={bad_id}").status_code == 404
+        assert client.post(f"/api/references?plan_id={bad_id}", json={}).status_code == 404
+        assert client.get(f"/api/progress-md?plan_id={bad_id}").status_code == 404
+        assert client.post(f"/api/generate-md?plan_id={bad_id}").status_code == 404
+        assert client.post("/api/plans/activate", json={"plan_id": bad_id}).status_code == 404
+        if "/" not in bad_id:
+            assert client.patch(f"/api/plans/{bad_id}", json={"name": "X"}).status_code == 404
+            assert client.delete(f"/api/plans/{bad_id}").status_code == 404
+
+
+def test_delete_plan_creates_backup_before_removing_folder(
+    isolated_client: tuple[TestClient, Path],
+) -> None:
+    """Deleting a plan must archive its files into data/.backups/<plan_id>/ before removing the folder."""
+    client, tmp_path = isolated_client
+    client.get("/api/plans")
+    p2_id = client.post("/api/plans", json={"name": "Temporário", "starter_template": True}).json()[
+        "active_plan_id"
+    ]
+    assert (tmp_path / "data" / "plans" / p2_id / "study_data.json").exists()
+
+    deleted = client.delete(f"/api/plans/{p2_id}")
+    assert deleted.status_code == 200
+    assert not (tmp_path / "data" / "plans" / p2_id).exists()
+
+    backup_dir = tmp_path / "data" / ".backups" / p2_id
+    assert any(backup_dir.glob("*_study_data.json"))
+
+
+def test_within_day_task_order_persists_across_saves(
+    isolated_client: tuple[TestClient, Path],
+) -> None:
+    """Reordering tasks within the same day must be preserved identically across POST and GET /api/data."""
+    client, _ = isolated_client
+    plan_id = client.get("/api/plans").json()["active_plan_id"]
+
+    payload = {
+        "meta": {
+            "project_name": "Ordenação",
+            "last_updated": "2026-11-27T10:00:00",
+            "pomodoro_minutes": 25,
+        },
+        "days": [
+            {
+                "date": "2026-11-27",
+                "hidden": False,
+                "comments": "",
+                "tasks": [
+                    {"id": "t-001", "title": "Primeira", "description": "", "status": "pending", "time_spent_minutes": 0},
+                    {"id": "t-002", "title": "Segunda", "description": "", "status": "pending", "time_spent_minutes": 0},
+                    {"id": "t-003", "title": "Terceira", "description": "", "status": "pending", "time_spent_minutes": 0},
+                ],
+            }
+        ],
+    }
+    assert client.post(f"/api/data?plan_id={plan_id}", json=payload).status_code == 200
+
+    # Reorder tasks inside the same day: [t-003, t-001, t-002]
+    tasks = payload["days"][0]["tasks"]
+    payload["days"][0]["tasks"] = [tasks[2], tasks[0], tasks[1]]
+    assert client.post(f"/api/data?plan_id={plan_id}", json=payload).status_code == 200
+
+    reloaded = client.get(f"/api/data?plan_id={plan_id}").json()
+    assert [t["id"] for t in reloaded["days"][0]["tasks"]] == ["t-003", "t-001", "t-002"]
+
+
+def test_pomodoro_minutes_setting_persists_and_validates(
+    isolated_client: tuple[TestClient, Path],
+) -> None:
+    """pomodoro_minutes should isolate per plan, validate bounds [1..180], and frontend must support +MM:SS overtime."""
+    client, _ = isolated_client
+    p1_id = client.get("/api/plans").json()["active_plan_id"]
+    p2_id = client.post("/api/plans", json={"name": "Plano 2", "starter_template": False}).json()[
+        "active_plan_id"
+    ]
+
+    p1_data = client.get(f"/api/data?plan_id={p1_id}").json()
+    p1_data["meta"]["pomodoro_minutes"] = 45
+    assert client.post(f"/api/data?plan_id={p1_id}", json=p1_data).status_code == 200
+
+    assert client.get(f"/api/data?plan_id={p1_id}").json()["meta"]["pomodoro_minutes"] == 45
+    assert client.get(f"/api/data?plan_id={p2_id}").json()["meta"]["pomodoro_minutes"] == 25
+
+    for invalid_minutes in (0, 181):
+        bad = json.loads(json.dumps(p1_data))
+        bad["meta"]["pomodoro_minutes"] = invalid_minutes
+        assert client.post(f"/api/data?plan_id={p1_id}", json=bad).status_code == 422
+
+    repo_root = Path(__file__).resolve().parent.parent
+    app_js = (repo_root / "static" / "app.js").read_text(encoding="utf-8")
+    assert "TEMPO EXTRA" in app_js
+    assert "+${String(mins)" in app_js
+
+
+def test_multi_ia_settings_and_preferred_agent(
+    isolated_client: tuple[TestClient, Path],
+) -> None:
+    """Settings should persist all 4 preferred_agent providers, validate invalid ones, and isolate API keys."""
+    client, _ = isolated_client
+
+    for agent in ("antigravity", "claude", "cursor", "codex"):
+        res = client.post("/api/settings/ui", json={"preferred_agent": agent})
+        assert res.status_code == 200
+        assert res.json()["preferred_agent"] == agent
+        assert client.get("/api/settings/ui").json()["preferred_agent"] == agent
+
+    assert client.post("/api/settings/ui", json={"preferred_agent": "unknown_ai"}).status_code == 422
+
+    # Save Gemini & OpenAI keys, clear Gemini, confirm OpenAI remains configured
+    assert (
+        client.post(
+            "/api/settings/api-key",
+            json={"provider": "gemini", "api_key": "gem-test-key-1234", "model": "gemini-3.5-flash-lite"},
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            "/api/settings/api-key",
+            json={"provider": "openai", "api_key": "sk-proj-test-5678", "model": "gpt-4.1-mini"},
+        ).status_code
+        == 200
+    )
+    cleared = client.post("/api/settings/api-key", json={"provider": "gemini", "clear_key": True})
+    assert cleared.status_code == 200
+    assert cleared.json()["providers_configured"]["gemini"] is False
+    assert cleared.json()["providers_configured"]["openai"] is True
+
+
+def test_bootstrap_frozen_workspace_seeds_multi_plan_and_upgrades_rules(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Frozen first-run must seed plans.json + plan-001 directly, and upgrades must refresh outdated rules only."""
+    bundle_dir = tmp_path / "bundle"
+    bundle_dir.mkdir()
+    (bundle_dir / ".agents" / "rules").mkdir(parents=True)
+    (bundle_dir / "docs").mkdir(parents=True)
+
+    (bundle_dir / "AGENT_RULES.md").write_text("# Regras\nRegra Anti-Mistura e Plano-alvo em data/plans/<plan_id>/\n", encoding="utf-8")
+    (bundle_dir / "AGENTS.md").write_text("# AGENTS\nRegra Anti-Mistura e Plano-alvo\n", encoding="utf-8")
+    (bundle_dir / "CLAUDE.md").write_text("# CLAUDE\nRegra Anti-Mistura e Plano-alvo\n", encoding="utf-8")
+    (bundle_dir / ".agents" / "rules" / "folio-operator.md").write_text("# Op\nAnti-Mistura <plan_id>\n", encoding="utf-8")
+    (bundle_dir / "docs" / "GUIA_NOTEBOOKLM.md").write_text("# Guia\n**Plano-alvo:** Nome\n", encoding="utf-8")
+    (bundle_dir / "docs" / "TUTORIAL.md").write_text("# Tutorial\nReordenar no mesmo dia com ↑ / ↓\n", encoding="utf-8")
+
+    # (a) Fresh workspace seeding
+    fresh = tmp_path / "fresh"
+    fresh.mkdir()
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(main, "BUNDLE_DIR", bundle_dir)
+    monkeypatch.setattr(main, "BASE_DIR", fresh)
+    monkeypatch.setattr(main, "DATA_FILE", fresh / "data" / "study_data.json")
+    monkeypatch.setattr(main, "REFERENCES_FILE", fresh / "data" / "references_data.json")
+    monkeypatch.setattr(main, "PLANS_INDEX_FILE", fresh / "data" / "plans.json")
+    monkeypatch.setattr(main, "PLANS_DIR", fresh / "data" / "plans")
+    monkeypatch.setattr(main, "PROGRESS_MD_FILE", fresh / "docs" / "PROGRESSO_ESTUDOS.md")
+    monkeypatch.setattr(main, "REFERENCES_MD_FILE", fresh / "docs" / "REFERENCIAS_E_METAS.md")
+
+    main.bootstrap_frozen_workspace()
+
+    assert (fresh / "data" / "plans.json").exists()
+    assert (fresh / "data" / "plans" / "plan-001" / "study_data.json").exists()
+    assert (fresh / "data" / "plans" / "plan-001" / "references_data.json").exists()
+    assert (fresh / "data" / "plans" / "plan-001" / "PROGRESSO_ESTUDOS.md").exists()
+    assert (fresh / "data" / "plans" / "plan-001" / "REFERENCIAS_E_METAS.md").exists()
+    assert not (fresh / "data" / "study_data.json").exists()
+    assert not (fresh / "docs" / "PROGRESSO_ESTUDOS.md").exists()
+    assert (fresh / "AGENT_RULES.md").exists()
+
+    # (b) Upgrade outdated rules without overwriting user data or CHANGELOG_IA.md
+    upgrade = tmp_path / "upgrade"
+    (upgrade / "data").mkdir(parents=True)
+    (upgrade / "docs").mkdir(parents=True)
+    (upgrade / "AGENT_RULES.md").write_text("# Legacy rules without markers\n", encoding="utf-8")
+    (upgrade / "data" / "study_data.json").write_text('{"custom": true}\n', encoding="utf-8")
+    (upgrade / "docs" / "CHANGELOG_IA.md").write_text("# Custom user changelog\n", encoding="utf-8")
+
+    monkeypatch.setattr(main, "BASE_DIR", upgrade)
+    monkeypatch.setattr(main, "DATA_FILE", upgrade / "data" / "study_data.json")
+    monkeypatch.setattr(main, "REFERENCES_FILE", upgrade / "data" / "references_data.json")
+    monkeypatch.setattr(main, "PLANS_INDEX_FILE", upgrade / "data" / "plans.json")
+    monkeypatch.setattr(main, "PLANS_DIR", upgrade / "data" / "plans")
+    monkeypatch.setattr(main, "PROGRESS_MD_FILE", upgrade / "docs" / "PROGRESSO_ESTUDOS.md")
+    monkeypatch.setattr(main, "REFERENCES_MD_FILE", upgrade / "docs" / "REFERENCIAS_E_METAS.md")
+
+    main.bootstrap_frozen_workspace()
+
+    assert "Anti-Mistura" in (upgrade / "AGENT_RULES.md").read_text(encoding="utf-8")
+    assert (upgrade / "data" / "study_data.json").read_text(encoding="utf-8") == '{"custom": true}\n'
+    assert (upgrade / "docs" / "CHANGELOG_IA.md").read_text(encoding="utf-8") == "# Custom user changelog\n"
+
+
+def test_desktop_portable_detection_accepts_plans_json(tmp_path: Path) -> None:
+    """Portable mode must detect both data/plans.json and legacy data/study_data.json next to Folio.exe."""
+    multi_dir = tmp_path / "multi"
+    (multi_dir / "data").mkdir(parents=True)
+    (multi_dir / "data" / "plans.json").write_text("{}", encoding="utf-8")
+    assert desktop._prompt_frozen_workspace_dir(multi_dir) == multi_dir
+
+    legacy_dir = tmp_path / "legacy"
+    (legacy_dir / "data").mkdir(parents=True)
+    (legacy_dir / "data" / "study_data.json").write_text("{}", encoding="utf-8")
+    assert desktop._prompt_frozen_workspace_dir(legacy_dir) == legacy_dir
+
+
+def test_windows_agent_launcher_quoting_and_detached_flags(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Windows CLI launcher must pass standalone binary arg to cmd.exe /k call and detach cleanly."""
+    ws = tmp_path / "My Folio Workspace"
+    ws.mkdir()
+    binary = r"C:\Program Files\Claude\claude.exe"
+
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(os, "name", "nt")
+    monkeypatch.setattr(shutil, "which", lambda cmd: None)
+    monkeypatch.setattr(subprocess, "CREATE_NEW_CONSOLE", 0x00000010, raising=False)
+    monkeypatch.setattr(subprocess, "DETACHED_PROCESS", 0x00000008, raising=False)
+    monkeypatch.setattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200, raising=False)
+
+    argv, needs_console = main._build_cli_terminal_command(binary, ws)
+    assert argv == ["cmd.exe", "/k", "call", binary]
+    assert needs_console is True
+
+    captured: list[tuple[list[str], dict[str, object]]] = []
+    monkeypatch.setattr(
+        subprocess,
+        "Popen",
+        lambda cmd_argv, **kw: captured.append((cmd_argv, kw)),
+    )
+
+    main._launch_agent_process(argv, ws, needs_console=True)
+    main._launch_agent_process(["antigravity", str(ws)], ws, needs_console=False)
+
+    assert len(captured) == 2
+    console_kw = captured[0][1]
+    assert console_kw["close_fds"] is True
+    assert console_kw["cwd"] == str(ws.resolve())
+    assert console_kw["creationflags"] == (0x00000010 | 0x00000200)
+
+    gui_kw = captured[1][1]
+    assert gui_kw["close_fds"] is True
+    assert gui_kw["creationflags"] == (0x00000008 | 0x00000200)
+    assert gui_kw["stdin"] is subprocess.DEVNULL
+    assert gui_kw["stdout"] is subprocess.DEVNULL
+    assert gui_kw["stderr"] is subprocess.DEVNULL
+
+
+def test_snapshot_backup_same_microsecond_ordering(
+    isolated_client: tuple[TestClient, Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Backups taken within the exact same microsecond must keep the newest ones monotonically."""
+    from datetime import datetime as real_datetime
+
+    client, tmp_path = isolated_client
+    plan_id = client.get("/api/plans").json()["active_plan_id"]
+    src = tmp_path / "data" / "plans" / plan_id / "study_data.json"
+
+    fixed_dt = real_datetime(2026, 11, 30, 15, 0, 0, 123456)
+    monkeypatch.setattr(main, "datetime", SimpleNamespace(now=lambda: fixed_dt))
+
+    for version in ("v1", "v2", "v3", "v4"):
+        src.write_text(f'{{"version": "{version}"}}\n', encoding="utf-8")
+        main._snapshot_backup(plan_id, "study_data.json", src, keep=2)
+
+    backup_dir = tmp_path / "data" / ".backups" / plan_id
+    backups = sorted(backup_dir.glob("*_study_data.json"), key=lambda p: p.name)
+    assert [p.name for p in backups] == [
+        "20261130_150000_123456_0002_study_data.json",
+        "20261130_150000_123456_0003_study_data.json",
+    ]
+    assert [json.loads(p.read_text(encoding="utf-8"))["version"] for p in backups] == ["v3", "v4"]
+    assert not (backup_dir / "20261130_150000_123456_0000_study_data.json").exists()
+    assert not (backup_dir / "20261130_150000_123456_0001_study_data.json").exists()
+
+    # Legacy unsequenced snapshot of the same timestamp must sort before sequenced backups and evict first
+    legacy_path = backup_dir / "20261130_150000_123456_study_data.json"
+    legacy_path.write_text('{"version": "legacy"}\n', encoding="utf-8")
+    src.write_text('{"version": "v5"}\n', encoding="utf-8")
+    main._snapshot_backup(plan_id, "study_data.json", src, keep=2)
+
+    backups_after = sorted(backup_dir.glob("*_study_data.json"), key=lambda p: p.name)
+    assert not legacy_path.exists()
+    assert [p.name for p in backups_after] == [
+        "20261130_150000_123456_0003_study_data.json",
+        "20261130_150000_123456_0004_study_data.json",
+    ]
+    assert [json.loads(p.read_text(encoding="utf-8"))["version"] for p in backups_after] == ["v4", "v5"]
+
+
+def test_legacy_root_migration_without_study_data_does_not_overwrite_existing(
+    isolated_client: tuple[TestClient, Path],
+) -> None:
+    """Orphaned root files without root study_data.json must not overwrite existing active-plan files."""
+    client, tmp_path = isolated_client
+    p1_id = client.get("/api/plans").json()["active_plan_id"]
+    plan_folder = tmp_path / "data" / "plans" / p1_id
+
+    assert (
+        client.post(
+            f"/api/references?plan_id={p1_id}",
+            json={"doubts": "Atual do plano"},
+        ).status_code
+        == 200
+    )
+    active_prog = plan_folder / "PROGRESSO_ESTUDOS.md"
+    active_prog.write_text("# Progresso Atual\n", encoding="utf-8")
+    active_refs_md = plan_folder / "REFERENCIAS_E_METAS.md"
+    active_refs_md.unlink(missing_ok=True)
+
+    # Ensure root study_data.json is absent while orphaned newer files sit in root
+    assert not (tmp_path / "data" / "study_data.json").exists()
+    time.sleep(0.01)
+    root_refs = tmp_path / "data" / "references_data.json"
+    root_prog = tmp_path / "docs" / "PROGRESSO_ESTUDOS.md"
+    root_refs_md = tmp_path / "docs" / "REFERENCIAS_E_METAS.md"
+    root_refs.write_text(json.dumps({"doubts": "Órfão antigo"}), encoding="utf-8")
+    root_prog.write_text("# Progresso Órfão\n", encoding="utf-8")
+    root_refs_md.write_text("# Refs Órfã\n", encoding="utf-8")
+
+    # Trigger migration via endpoint
+    refs_loaded = client.get(f"/api/references?plan_id={p1_id}").json()
+    assert refs_loaded["doubts"] == "Atual do plano"
+    assert active_prog.read_text(encoding="utf-8") == "# Progresso Atual\n"
+    assert active_refs_md.read_text(encoding="utf-8") == "# Refs Órfã\n"
+
+    # All orphaned root files must be moved safely to legacy-root-migration
+    assert not root_refs.exists()
+    assert not root_prog.exists()
+    assert not root_refs_md.exists()
+    batches = list((tmp_path / "data" / ".backups" / "legacy-root-migration").iterdir())
+    assert any((b / "references_data.json").exists() for b in batches)
+
+
+def test_undo_redo_controls_present_and_snapshot_restore_works(
+    isolated_client: tuple[TestClient, Path],
+) -> None:
+    """UI should expose Undo/Redo controls and backend should restore full plan snapshots cleanly."""
+    client, _ = isolated_client
+
+    html = client.get("/").text
+    assert 'id="btn-undo"' in html
+    assert 'id="btn-redo"' in html
+
+    plans = client.get("/api/plans").json()
+    plan_id = plans["active_plan_id"]
+    before_study = client.get(f"/api/data?plan_id={plan_id}").json()
+    before_refs = client.get(f"/api/references?plan_id={plan_id}").json()
+
+    # Mutate both tasks (delete + edit) and references
+    mutated_study = json.loads(json.dumps(before_study))
+    mutated_study["days"][0]["tasks"] = []
+    mutated_study["days"][1]["tasks"][0]["description"] = "Descrição alterada"
+    assert client.post(f"/api/data?plan_id={plan_id}", json=mutated_study).status_code == 200
+
+    mutated_refs = json.loads(json.dumps(before_refs))
+    mutated_refs["doubts"] = "Dúvida temporária"
+    assert client.post(f"/api/references?plan_id={plan_id}", json=mutated_refs).status_code == 200
+
+    # Simulate Undo restoring exact prior snapshot for the same explicit plan_id
+    assert client.post(f"/api/data?plan_id={plan_id}", json=before_study).status_code == 200
+    assert client.post(f"/api/references?plan_id={plan_id}", json=before_refs).status_code == 200
+
+    restored_study = client.get(f"/api/data?plan_id={plan_id}").json()
+    restored_refs = client.get(f"/api/references?plan_id={plan_id}").json()
+    assert len(restored_study["days"][0]["tasks"]) == 1
+    assert restored_study["days"][0]["tasks"][0]["id"] == "t-001"
+    assert restored_study["days"][1]["tasks"][0]["description"] == ""
+    assert restored_refs["doubts"] == before_refs["doubts"]
+
+
+

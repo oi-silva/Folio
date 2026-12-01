@@ -3,9 +3,22 @@
 (() => {
   "use strict";
 
+  function getLoadedPlanMeta() {
+    const planId = loadedPlanId || plansIndex?.active_plan_id || "";
+    const matched = plansIndex?.plans?.find((p) => p.id === planId);
+    const planName =
+      matched?.name || studyData?.meta?.project_name || "Plano Atual";
+    return { planId, planName };
+  }
+
   function buildAgentUpdateCommand() {
+    const { planId, planName } = getLoadedPlanMeta();
+    const planStamp = planId
+      ? `- **Plano ativo:** ${planName} (\`${planId}\`)`
+      : `- **Plano ativo:** ${planName}`;
     const locationPart = workspacePath ? ` ("${workspacePath}")` : "";
-    return `Localize a pasta do meu Folio${locationPart} e leia o arquivo AGENT_RULES.md lá dentro. Seguindo rigorosamente essas orientações (sem alterar código ou design do app), atualize meus relatórios de progresso e referências com base no meu plano atual.`;
+    const folderHint = planId ? ` (\`data/plans/${planId}/\`)` : "";
+    return `${planStamp}\n\nLocalize a pasta do meu Folio${locationPart} e leia o arquivo AGENT_RULES.md lá dentro. Seguindo rigorosamente essas orientações (sem alterar código ou design do app), atualize meus relatórios de progresso e referências exclusivamente para este plano ativo${folderHint}.`;
   }
 
   function buildFirstAgentPrompt() {
@@ -97,6 +110,7 @@
   const PREFS_STORAGE_KEY = "study-tracker-ui-prefs-v2";
   const TUTORIAL_DISMISSED_KEY = "folio-tutorial-dismissed-v1";
   const EXTERNAL_POLL_MS = 4000;
+  const UNDO_MAX_HISTORY = 50;
 
   const PAPER_STATUS_CYCLE = {
     not_started: "reading",
@@ -110,10 +124,11 @@
     read: "Lido",
   };
 
-  // Application state mirrored with data/study_data.json, data/references_data.json, and data/plans.json
+  // Application state mirrored with data/plans/<plan_id>/ and data/plans.json
   let studyData = null;
   let referencesData = null;
   let plansIndex = null;
+  let loadedPlanId = "";
   let activeTab = "schedule"; // "schedule" | "references"
   let showArchived = false;
   let draggedTask = null;
@@ -127,6 +142,10 @@
   let tutorialAutoOpened = false;
   const commentDebounceTimers = new Map();
   let refsNoteDebounceTimer = null;
+  let undoStack = [];
+  let redoStack = [];
+  const activeCommentUndoKeys = new Set();
+  let activeRefsNoteUndo = false;
 
   // Persisted UI appearance preferences (synced to both localStorage and data/ui_prefs.json)
   const prefs = {
@@ -235,6 +254,8 @@
     tabBtnSchedule: document.getElementById("tab-btn-schedule"),
     tabBtnReferences: document.getElementById("tab-btn-references"),
     refsTabBadge: document.getElementById("refs-tab-badge"),
+    btnUndo: document.getElementById("btn-undo"),
+    btnRedo: document.getElementById("btn-redo"),
     scheduleToolbarActions: document.getElementById("schedule-toolbar-actions"),
     scheduleView: document.getElementById("schedule-view"),
     referencesView: document.getElementById("references-view"),
@@ -349,6 +370,7 @@
   }
 
   function formatClock(signedSeconds) {
+    if (!Number.isFinite(signedSeconds)) return "00:00";
     if (signedSeconds < 0) {
       const extraSeconds = Math.floor(Math.abs(signedSeconds));
       const mins = Math.floor(extraSeconds / 60);
@@ -376,7 +398,8 @@
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
   }
 
   /* -------------------------------------------------------------------------- */
@@ -554,12 +577,174 @@
   /* Toasts, save badge, and clipboard                                          */
   /* -------------------------------------------------------------------------- */
 
-  function showToast(message, variant = "info", durationMs = 3600) {
+  function showToast(message, variant = "info", durationMs = 3600, action = null) {
     const toast = document.createElement("div");
     toast.className = `toast toast--${variant}`;
-    toast.textContent = message;
+
+    const textSpan = document.createElement("span");
+    textSpan.className = "toast__text";
+    textSpan.textContent = message;
+    toast.appendChild(textSpan);
+
+    if (action && typeof action.onClick === "function") {
+      const actionBtn = document.createElement("button");
+      actionBtn.type = "button";
+      actionBtn.className = "toast-action-btn";
+      actionBtn.textContent = action.label || "Desfazer";
+      actionBtn.addEventListener("click", () => {
+        toast.remove();
+        action.onClick();
+      });
+      toast.appendChild(actionBtn);
+    }
+
     els.toastContainer.appendChild(toast);
     window.setTimeout(() => toast.remove(), durationMs);
+  }
+
+  /* -------------------------------------------------------------------------- */
+  /* Unified per-plan Undo / Redo history (up to 50 immutable snapshots)        */
+  /* -------------------------------------------------------------------------- */
+
+  function updateUndoButtonsUI() {
+    if (els.btnUndo) {
+      const topUndo = undoStack[undoStack.length - 1];
+      els.btnUndo.disabled = !topUndo;
+      els.btnUndo.title = topUndo
+        ? `Desfazer: ${topUndo.label} (Ctrl+Z)`
+        : "Nada para desfazer (Ctrl+Z)";
+    }
+    if (els.btnRedo) {
+      const topRedo = redoStack[redoStack.length - 1];
+      els.btnRedo.disabled = !topRedo;
+      els.btnRedo.title = topRedo
+        ? `Refazer: ${topRedo.label} (Ctrl+Y)`
+        : "Nada para refazer (Ctrl+Y)";
+    }
+  }
+
+  function clearUndoHistory() {
+    undoStack = [];
+    redoStack = [];
+    activeCommentUndoKeys.clear();
+    activeRefsNoteUndo = false;
+    updateUndoButtonsUI();
+  }
+
+  function captureCurrentSnapshot(label) {
+    return {
+      label,
+      planId: loadedPlanId || plansIndex?.active_plan_id || "",
+      studyJson: JSON.stringify(studyData),
+      refsJson: JSON.stringify(referencesData),
+    };
+  }
+
+  function pushUndoSnapshot(label) {
+    if (!studyData) return;
+    const entry = captureCurrentSnapshot(label);
+    const prev = undoStack[undoStack.length - 1];
+    if (
+      prev &&
+      prev.planId === entry.planId &&
+      prev.studyJson === entry.studyJson &&
+      prev.refsJson === entry.refsJson
+    ) {
+      return;
+    }
+    undoStack.push(entry);
+    if (undoStack.length > UNDO_MAX_HISTORY) {
+      undoStack.shift();
+    }
+    redoStack = [];
+    updateUndoButtonsUI();
+  }
+
+  function applyHistoryEntry(direction) {
+    const sourceStack = direction === "undo" ? undoStack : redoStack;
+    const targetStack = direction === "undo" ? redoStack : undoStack;
+    if (!studyData || sourceStack.length === 0) return;
+
+    const currentPlanId = loadedPlanId || plansIndex?.active_plan_id || "";
+    const entry = sourceStack.pop();
+    if (!entry || entry.planId !== currentPlanId) {
+      clearUndoHistory();
+      return;
+    }
+
+    const nextStudy = normalizeStudyData(JSON.parse(entry.studyJson));
+    const nextRefs = entry.refsJson ? JSON.parse(entry.refsJson) : referencesData;
+
+    // Guard active Pomodoro session if restoring would remove the currently running task
+    if (pomodoro.selectedTaskId) {
+      const taskStillExists = (nextStudy.days || []).some((d) =>
+        (d.tasks || []).some((t) => t.id === pomodoro.selectedTaskId)
+      );
+      if (!taskStillExists) {
+        if (pomodoro.isRunning) {
+          sourceStack.push(entry);
+          updateUndoButtonsUI();
+          showToast(
+            "Pause o Pomodoro atual antes de desfazer a tarefa em foco.",
+            "warning",
+            4200
+          );
+          return;
+        }
+        pomodoro.selectedTaskId = "";
+      }
+    }
+
+    cancelPendingDebounceTimers();
+    activeCommentUndoKeys.clear();
+    activeRefsNoteUndo = false;
+
+    const currentSnapshot = captureCurrentSnapshot(entry.label);
+    const studyChanged = currentSnapshot.studyJson !== entry.studyJson;
+    const refsChanged = currentSnapshot.refsJson !== entry.refsJson;
+
+    targetStack.push(currentSnapshot);
+    if (targetStack.length > UNDO_MAX_HISTORY) {
+      targetStack.shift();
+    }
+
+    studyData = nextStudy;
+    if (nextRefs) {
+      referencesData = nextRefs;
+    }
+
+    // Keep header title, plan switcher, and Pomodoro duration aligned with restored state
+    els.projectNameInput.value = studyData.meta.project_name;
+    els.pomodoroMinutesInput.value = studyData.meta.pomodoro_minutes;
+    if (pomodoro.mode === "focus" && !pomodoro.isRunning && pomodoro.elapsedBeforeRunMs === 0) {
+      pomodoro.durationSeconds = studyData.meta.pomodoro_minutes * 60;
+    }
+    if (plansIndex) {
+      const activePlan = plansIndex.plans.find((p) => p.id === currentPlanId);
+      if (activePlan && activePlan.name !== studyData.meta.project_name) {
+        activePlan.name = studyData.meta.project_name;
+        renderPlansSwitcher();
+      }
+    }
+    renderSweepTitle(studyData.meta.project_name);
+
+    if (studyChanged) persistStudyData();
+    if (refsChanged) persistReferencesData();
+
+    renderAll();
+    renderReferences();
+    updateUndoButtonsUI();
+
+    const verb = direction === "undo" ? "Desfeito" : "Refeito";
+    showToast(`${verb}: ${entry.label}`, "info", 2800);
+  }
+
+  function undoLastChange() {
+    applyHistoryEntry("undo");
+  }
+
+  function redoLastChange() {
+    applyHistoryEntry("redo");
   }
 
   function setSaveBadge(status, label) {
@@ -656,15 +841,45 @@
     }
   }
 
+  function cancelPendingDebounceTimers() {
+    for (const timerId of commentDebounceTimers.values()) {
+      window.clearTimeout(timerId);
+    }
+    commentDebounceTimers.clear();
+    if (refsNoteDebounceTimer !== null) {
+      window.clearTimeout(refsNoteDebounceTimer);
+      refsNoteDebounceTimer = null;
+    }
+  }
+
+  async function flushPendingSaves() {
+    const hasPendingComments = commentDebounceTimers.size > 0;
+    const hasPendingRefs = refsNoteDebounceTimer !== null;
+    cancelPendingDebounceTimers();
+
+    if (hasPendingComments && studyData) {
+      persistStudyData();
+    }
+    if (hasPendingRefs && referencesData) {
+      persistReferencesData();
+    }
+
+    await saveQueue;
+  }
+
   function persistStudyData() {
+    if (!studyData) return Promise.resolve();
     sortDaysInPlace();
     setSaveBadge("saving", "Salvando...");
     activeSaveOps += 1;
 
+    const targetPlanId = loadedPlanId;
     const snapshot = JSON.stringify(studyData);
+    const query = targetPlanId ? `?plan_id=${encodeURIComponent(targetPlanId)}` : "";
+
     saveQueue = saveQueue
       .then(async () => {
-        const response = await fetch("/api/data", {
+        const response = await fetch(`/api/data${query}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: snapshot,
@@ -674,20 +889,44 @@
           let detail = `HTTP ${response.status}`;
           try {
             const errJson = await response.json();
-            if (errJson.detail) detail = JSON.stringify(errJson.detail);
+            if (errJson.detail) {
+              detail =
+                typeof errJson.detail === "string"
+                  ? errJson.detail
+                  : JSON.stringify(errJson.detail);
+            }
           } catch (_) {
             // Keep HTTP status fallback
           }
-          throw new Error(detail);
+          const err = new Error(detail);
+          err.status = response.status;
+          throw err;
         }
 
         const saved = await response.json();
-        studyData.meta.last_updated = saved.meta.last_updated;
+        if (studyData && (!targetPlanId || targetPlanId === loadedPlanId)) {
+          studyData.meta.last_updated = saved.meta.last_updated;
+        }
         lastKnownDataVersion = (await fetchDataVersion()) || lastKnownDataVersion;
         setSaveBadge("saved", "Salvo");
       })
       .catch((error) => {
         console.error("Failed to save study data:", error);
+        if (error.status === 404) {
+          setSaveBadge("error", "Plano não encontrado");
+          showToast(
+            "O plano ativo não foi encontrado no disco (pode ter sido excluído externamente). Recarregando planos...",
+            "warning",
+            6000
+          );
+          if (!targetPlanId || targetPlanId === loadedPlanId) {
+            cancelPendingDebounceTimers();
+            window.setTimeout(() => {
+              loadInitialData();
+            }, 0);
+          }
+          return;
+        }
         setSaveBadge("error", "Erro ao salvar");
         showToast(`Erro ao salvar alterações: ${error.message}`, "error", 5000);
       })
@@ -703,22 +942,54 @@
     setSaveBadge("saving", "Salvando...");
     activeSaveOps += 1;
 
+    const targetPlanId = loadedPlanId;
     const snapshot = JSON.stringify(referencesData);
+    const query = targetPlanId ? `?plan_id=${encodeURIComponent(targetPlanId)}` : "";
+
     saveQueue = saveQueue
       .then(async () => {
-        const response = await fetch("/api/references", {
+        const response = await fetch(`/api/references${query}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: snapshot,
         });
         if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
+          let detail = `HTTP ${response.status}`;
+          try {
+            const errJson = await response.json();
+            if (errJson.detail) {
+              detail =
+                typeof errJson.detail === "string"
+                  ? errJson.detail
+                  : JSON.stringify(errJson.detail);
+            }
+          } catch (_) {
+            // Keep HTTP status fallback
+          }
+          const err = new Error(detail);
+          err.status = response.status;
+          throw err;
         }
         lastKnownDataVersion = (await fetchDataVersion()) || lastKnownDataVersion;
         setSaveBadge("saved", "Salvo");
       })
       .catch((error) => {
         console.error("Failed to save references data:", error);
+        if (error.status === 404) {
+          setSaveBadge("error", "Plano não encontrado");
+          showToast(
+            "O plano ativo não foi encontrado no disco (pode ter sido excluído externamente). Recarregando planos...",
+            "warning",
+            6000
+          );
+          if (!targetPlanId || targetPlanId === loadedPlanId) {
+            cancelPendingDebounceTimers();
+            window.setTimeout(() => {
+              loadInitialData();
+            }, 0);
+          }
+          return;
+        }
         setSaveBadge("error", "Erro ao salvar");
         showToast(`Erro ao salvar referências: ${error.message}`, "error", 5000);
       })
@@ -746,16 +1017,17 @@
 
   function renderPlansSwitcher() {
     if (!plansIndex || !els.planSelect) return;
+    const currentPlanId = loadedPlanId || plansIndex.active_plan_id;
     els.planSelect.innerHTML = "";
     for (const plan of plansIndex.plans) {
       const opt = document.createElement("option");
       opt.value = plan.id;
       opt.textContent = plan.name;
-      if (plan.id === plansIndex.active_plan_id) opt.selected = true;
+      if (plan.id === currentPlanId) opt.selected = true;
       els.planSelect.appendChild(opt);
     }
 
-    const activePlan = plansIndex.plans.find((p) => p.id === plansIndex.active_plan_id);
+    const activePlan = plansIndex.plans.find((p) => p.id === currentPlanId);
     if (activePlan && els.heroSubtitle) {
       els.heroSubtitle.textContent =
         activePlan.subtitle || "Plano de Estudos integrado ao NotebookLM";
@@ -868,37 +1140,48 @@
   }
 
   async function switchActivePlan(planId) {
-    if (!plansIndex || planId === plansIndex.active_plan_id) return;
+    if (!plansIndex || planId === (loadedPlanId || plansIndex.active_plan_id)) return;
     if (pomodoro.isRunning) {
       showToast("Pause ou finalize o Pomodoro antes de trocar de plano.", "warning");
-      els.planSelect.value = plansIndex.active_plan_id;
+      els.planSelect.value = loadedPlanId || plansIndex.active_plan_id;
       return;
     }
 
+    els.planSelect.disabled = true;
     setSaveBadge("saving", "Trocando plano...");
     try {
+      await flushPendingSaves();
       const res = await fetch("/api/plans/activate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ plan_id: planId }),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      plansIndex = await res.json();
-      pomodoro.selectedTaskId = "";
-      clusterInitialized = false;
-      await loadInitialData();
-      const activePlan = plansIndex.plans.find((p) => p.id === plansIndex.active_plan_id);
+      await res.json();
+      await loadInitialData({ throwOnError: true });
+      const currentPlanId = loadedPlanId || plansIndex.active_plan_id;
+      const activePlan = plansIndex.plans.find((p) => p.id === currentPlanId);
       showToast(`Plano ativo: ${activePlan?.name || planId}`, "success");
     } catch (error) {
       showToast(`Erro ao trocar de plano: ${error.message}`, "error");
       renderPlansSwitcher();
+      if (els.planSelect && (loadedPlanId || plansIndex?.active_plan_id)) {
+        els.planSelect.value = loadedPlanId || plansIndex.active_plan_id;
+      }
       setSaveBadge("error", "Erro");
+    } finally {
+      els.planSelect.disabled = false;
     }
   }
 
   function openPlanModal(mode) {
+    if (mode !== "edit" && pomodoro.isRunning) {
+      showToast("Pause ou finalize o Pomodoro antes de criar um novo plano.", "warning");
+      return;
+    }
     if (mode === "edit" && plansIndex) {
-      const activePlan = plansIndex.plans.find((p) => p.id === plansIndex.active_plan_id);
+      const targetPlanId = loadedPlanId || plansIndex.active_plan_id;
+      const activePlan = plansIndex.plans.find((p) => p.id === targetPlanId);
       if (!activePlan) return;
       els.planModalTitle.textContent = "Gerenciar Plano Atual";
       els.planEditId.value = activePlan.id;
@@ -926,7 +1209,16 @@
     const subtitle = els.planSubtitleInput.value.trim() || "Plano de Estudos integrado ao NotebookLM";
     const editId = els.planEditId.value;
 
+    if (!editId && pomodoro.isRunning) {
+      showToast("Pause ou finalize o Pomodoro antes de criar um novo plano.", "warning");
+      return;
+    }
+
+    const submitBtn = els.planForm?.querySelector('button[type="submit"]');
+    if (submitBtn) submitBtn.disabled = true;
+
     try {
+      await flushPendingSaves();
       if (editId) {
         const res = await fetch(`/api/plans/${encodeURIComponent(editId)}`, {
           method: "PATCH",
@@ -936,12 +1228,13 @@
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         plansIndex = await res.json();
         renderPlansSwitcher();
-        if (studyData && plansIndex.active_plan_id === editId) {
+        if (studyData && (loadedPlanId || plansIndex.active_plan_id) === editId) {
           studyData.meta.project_name = name;
           els.projectNameInput.value = name;
           renderSweepTitle(name);
           updatePomodoroUI();
         }
+        lastKnownDataVersion = (await fetchDataVersion()) || lastKnownDataVersion;
         els.planModal.close();
         showToast("Plano atualizado.", "success");
       } else {
@@ -955,19 +1248,23 @@
           }),
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        plansIndex = await res.json();
-        pomodoro.selectedTaskId = "";
-        clusterInitialized = false;
+        await res.json();
         els.planModal.close();
-        await loadInitialData();
+        await loadInitialData({ throwOnError: true });
         showToast(`Novo plano "${name}" criado e ativado!`, "success");
       }
     } catch (error) {
       showToast(`Erro ao salvar plano: ${error.message}`, "error");
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
     }
   }
 
   async function handleDeleteCurrentPlan() {
+    if (pomodoro.isRunning) {
+      showToast("Pause ou finalize o Pomodoro antes de excluir o plano atual.", "warning");
+      return;
+    }
     const editId = els.planEditId.value;
     if (!editId || !plansIndex || plansIndex.plans.length <= 1) return;
     const target = plansIndex.plans.find((p) => p.id === editId);
@@ -976,31 +1273,32 @@
     );
     if (!confirmed) return;
 
+    els.btnDeletePlan.disabled = true;
     try {
+      await flushPendingSaves();
       const res = await fetch(`/api/plans/${encodeURIComponent(editId)}`, {
         method: "DELETE",
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      plansIndex = await res.json();
-      pomodoro.selectedTaskId = "";
-      clusterInitialized = false;
+      await res.json();
       els.planModal.close();
-      await loadInitialData();
+      await loadInitialData({ throwOnError: true });
       showToast("Plano excluído.", "info");
     } catch (error) {
       showToast(`Erro ao excluir plano: ${error.message}`, "error");
+    } finally {
+      els.btnDeletePlan.disabled = false;
     }
   }
 
-  async function loadInitialData() {
+  async function loadInitialData({ throwOnError = false } = {}) {
     setSaveBadge("saving", "Carregando...");
     els.headerDateLabel.textContent = `${getOffsetIsoDate(0)} · SESSÃO DE ESTUDOS`;
 
     try {
-      const [plansRes, dataRes, refsRes, uiPrefsRes] = await Promise.all([
+      const prevLoadedPlanId = loadedPlanId;
+      const [plansRes, uiPrefsRes] = await Promise.all([
         fetch("/api/plans", { cache: "no-store" }),
-        fetch("/api/data", { cache: "no-store" }),
-        fetch("/api/references", { cache: "no-store" }),
         fetch("/api/settings/ui", { cache: "no-store" }),
       ]);
       if (uiPrefsRes.ok) {
@@ -1025,29 +1323,43 @@
         }
         applyPreferences(false);
       }
-      if (plansRes.ok) {
-        plansIndex = await plansRes.json();
-        renderPlansSwitcher();
+      if (!plansRes.ok) {
+        throw new Error(`HTTP ${plansRes.status}`);
       }
+      const nextPlansIndex = await plansRes.json();
+      const nextPlanId = nextPlansIndex.active_plan_id || "";
+
+      const planQuery = nextPlanId ? `?plan_id=${encodeURIComponent(nextPlanId)}` : "";
+      const [dataRes, refsRes] = await Promise.all([
+        fetch(`/api/data${planQuery}`, { cache: "no-store" }),
+        fetch(`/api/references${planQuery}`, { cache: "no-store" }),
+      ]);
       if (!dataRes.ok) {
         throw new Error(`HTTP ${dataRes.status}`);
       }
-      studyData = normalizeStudyData(await dataRes.json());
-      referencesData = refsRes.ok
-        ? await refsRes.json()
-        : {
-            papers: [],
-            criteria: [],
-            book_title: "Livro de referência (paralelo)",
-            book_chapters: [],
-            doubts: "",
-            decision_question: "",
-            decision_families: "",
-          };
+      if (!refsRes.ok) {
+        throw new Error(`HTTP ${refsRes.status}`);
+      }
+      const nextStudyData = normalizeStudyData(await dataRes.json());
+      const nextRefsData = await refsRes.json();
+
+      plansIndex = nextPlansIndex;
+      loadedPlanId = nextPlanId;
+      studyData = nextStudyData;
+      referencesData = nextRefsData;
+      clearUndoHistory();
+
+      if (prevLoadedPlanId && prevLoadedPlanId !== nextPlanId) {
+        pomodoro.selectedTaskId = "";
+        clusterInitialized = false;
+      }
+      renderPlansSwitcher();
 
       els.projectNameInput.value = studyData.meta.project_name;
       els.pomodoroMinutesInput.value = studyData.meta.pomodoro_minutes;
-      pomodoro.durationSeconds = studyData.meta.pomodoro_minutes * 60;
+      if (pomodoro.mode === "focus" && !pomodoro.isRunning && pomodoro.elapsedBeforeRunMs === 0) {
+        pomodoro.durationSeconds = studyData.meta.pomodoro_minutes * 60;
+      }
       renderSweepTitle(studyData.meta.project_name);
       setSaveBadge("saved", "Salvo");
       els.externalUpdateBanner.classList.add("hidden");
@@ -1059,7 +1371,10 @@
     } catch (error) {
       console.error("Failed to load study data:", error);
       setSaveBadge("error", "Falha ao carregar");
-      showToast("Não foi possível carregar data/study_data.json.", "error", 6000);
+      showToast("Não foi possível carregar os dados do plano ativo.", "error", 6000);
+      if (throwOnError) {
+        throw error;
+      }
     }
   }
 
@@ -1280,6 +1595,7 @@
       return;
     }
 
+    pushUndoSnapshot(`Salvar Pomodoro (+${minutesToAdd}m)`);
     loc.task.time_spent_minutes += minutesToAdd;
     persistStudyData();
     renderAll();
@@ -1336,6 +1652,7 @@
   function cycleTaskStatus(taskId) {
     const loc = findTaskLocation(taskId);
     if (!loc) return;
+    pushUndoSnapshot("Alterar status da tarefa");
     loc.task.status = STATUS_CYCLE[loc.task.status] || "pending";
     persistStudyData();
     renderAll();
@@ -1348,6 +1665,7 @@
     const targetDay = findDayByDate(targetDate);
     if (!targetDay) return;
 
+    pushUndoSnapshot("Mover tarefa de dia");
     loc.day.tasks.splice(loc.index, 1);
     targetDay.tasks.push(loc.task);
     persistStudyData();
@@ -1355,9 +1673,80 @@
     showToast(`Tarefa "${loc.task.title}" movida para ${formatShortDate(targetDate)}.`, "success");
   }
 
+  function moveTaskWithinDay(isoDate, taskId, delta) {
+    const day = findDayByDate(isoDate);
+    if (!day || !Array.isArray(day.tasks)) return;
+
+    const currentIndex = day.tasks.findIndex((t) => t.id === taskId);
+    if (currentIndex === -1) return;
+
+    const targetIndex = currentIndex + delta;
+    if (targetIndex < 0 || targetIndex >= day.tasks.length || targetIndex === currentIndex) {
+      return;
+    }
+
+    pushUndoSnapshot("Reordenar tarefa");
+    const [moved] = day.tasks.splice(currentIndex, 1);
+    day.tasks.splice(targetIndex, 0, moved);
+    persistStudyData();
+    renderAll();
+  }
+
+  function clearTaskDragIndicators() {
+    document
+      .querySelectorAll(".task-item.is-drop-before, .task-item.is-drop-after")
+      .forEach((el) => el.classList.remove("is-drop-before", "is-drop-after"));
+    document
+      .querySelectorAll(".day-card.is-drop-target")
+      .forEach((el) => el.classList.remove("is-drop-target"));
+  }
+
+  function moveTaskToPosition(taskId, targetDate, targetTaskId = null, insertAfter = false) {
+    const loc = findTaskLocation(taskId);
+    if (!loc) return;
+    const targetDay = findDayByDate(targetDate);
+    if (!targetDay) return;
+    if (targetTaskId && targetTaskId === taskId) return;
+
+    const sameDay = loc.day.date === targetDate;
+    const originalIndex = loc.index;
+
+    let insertIndex;
+    if (targetTaskId) {
+      const targetIdxBefore = targetDay.tasks.findIndex((t) => t.id === targetTaskId);
+      if (targetIdxBefore === -1) {
+        insertIndex = targetDay.tasks.length;
+      } else if (sameDay) {
+        const adjustedTargetIdx =
+          originalIndex < targetIdxBefore ? targetIdxBefore - 1 : targetIdxBefore;
+        insertIndex = adjustedTargetIdx + (insertAfter ? 1 : 0);
+      } else {
+        insertIndex = targetIdxBefore + (insertAfter ? 1 : 0);
+      }
+    } else {
+      insertIndex = sameDay ? loc.day.tasks.length - 1 : targetDay.tasks.length;
+    }
+
+    if (sameDay && insertIndex === originalIndex) {
+      return;
+    }
+
+    pushUndoSnapshot(sameDay ? "Reordenar tarefa" : "Mover tarefa de dia");
+    loc.day.tasks.splice(originalIndex, 1);
+    const clampedIndex = Math.max(0, Math.min(targetDay.tasks.length, insertIndex));
+    targetDay.tasks.splice(clampedIndex, 0, loc.task);
+
+    persistStudyData();
+    renderAll();
+    if (!sameDay) {
+      showToast(`Tarefa "${loc.task.title}" movida para ${formatShortDate(targetDate)}.`, "success");
+    }
+  }
+
   function toggleDayHidden(isoDate) {
     const day = findDayByDate(isoDate);
     if (!day) return;
+    pushUndoSnapshot(day.hidden ? "Reexibir dia" : "Arquivar dia");
     day.hidden = !day.hidden;
     persistStudyData();
     renderAll();
@@ -1365,13 +1754,24 @@
       day.hidden
         ? `Dia ${formatShortDate(isoDate)} arquivado.`
         : `Dia ${formatShortDate(isoDate)} reexibido.`,
-      "info"
+      "info",
+      4500,
+      { label: "Desfazer", onClick: undoLastChange }
     );
   }
 
   function rolloverPendingTasks() {
     if (!studyData) return;
     const todayIso = getOffsetIsoDate(0);
+    const hasPendingToMove = studyData.days.some(
+      (day) => day.date < todayIso && !day.hidden && day.tasks.some((t) => t.status !== "done")
+    );
+    if (!hasPendingToMove) {
+      showToast("Nenhuma pendência em dias anteriores ativos para empurrar.", "info");
+      return;
+    }
+
+    pushUndoSnapshot("Empurrar pendências");
     const toMove = [];
 
     for (const day of studyData.days) {
@@ -1386,11 +1786,6 @@
         }
         day.tasks = remaining;
       }
-    }
-
-    if (toMove.length === 0) {
-      showToast("Nenhuma pendência em dias anteriores ativos para empurrar.", "info");
-      return;
     }
 
     let todayDay = findDayByDate(todayIso);
@@ -1411,7 +1806,9 @@
     renderAll();
     showToast(
       `${toMove.length} tarefa(s) pendente(s) movida(s) para hoje (${formatShortDate(todayIso)}).`,
-      "success"
+      "success",
+      5000,
+      { label: "Desfazer", onClick: undoLastChange }
     );
   }
 
@@ -1420,6 +1817,10 @@
     if (!day) return;
 
     const changed = day.comments !== newText;
+    if (changed && !activeCommentUndoKeys.has(isoDate)) {
+      pushUndoSnapshot("Comentário do dia");
+      activeCommentUndoKeys.add(isoDate);
+    }
     day.comments = newText;
 
     const existingTimer = commentDebounceTimers.get(isoDate);
@@ -1428,18 +1829,20 @@
       commentDebounceTimers.delete(isoDate);
     }
 
+    if (immediate) {
+      activeCommentUndoKeys.delete(isoDate);
+      if (changed || existingTimer) persistStudyData();
+      return;
+    }
+
     if (!changed) return;
 
-    if (immediate) {
+    setSaveBadge("saving", "Editando...");
+    const timerId = window.setTimeout(() => {
+      commentDebounceTimers.delete(isoDate);
       persistStudyData();
-    } else {
-      setSaveBadge("saving", "Editando...");
-      const timerId = window.setTimeout(() => {
-        commentDebounceTimers.delete(isoDate);
-        persistStudyData();
-      }, COMMENT_DEBOUNCE_MS);
-      commentDebounceTimers.set(isoDate, timerId);
-    }
+    }, COMMENT_DEBOUNCE_MS);
+    commentDebounceTimers.set(isoDate, timerId);
   }
 
   /* -------------------------------------------------------------------------- */
@@ -1518,6 +1921,7 @@
     if (editId) {
       const loc = findTaskLocation(editId);
       if (!loc) return;
+      pushUndoSnapshot("Editar tarefa");
       loc.task.title = title;
       loc.task.description = description;
       loc.task.comments = comments;
@@ -1530,6 +1934,7 @@
       }
       showToast("Tarefa atualizada.", "success");
     } else {
+      pushUndoSnapshot("Criar tarefa");
       const newTask = {
         id: generateNextTaskId(),
         title,
@@ -1556,6 +1961,7 @@
     const confirmed = window.confirm(`Excluir permanentemente a tarefa "${loc.task.title}"?`);
     if (!confirmed) return;
 
+    pushUndoSnapshot("Excluir tarefa");
     loc.day.tasks.splice(loc.index, 1);
     if (pomodoro.selectedTaskId === editId) {
       pomodoro.selectedTaskId = "";
@@ -1565,7 +1971,7 @@
     els.taskModal.close();
     persistStudyData();
     renderAll();
-    showToast("Tarefa excluída.", "info");
+    showToast("Tarefa excluída.", "info", 5500, { label: "Desfazer", onClick: undoLastChange });
   }
 
   function openDayModal() {
@@ -1588,6 +1994,7 @@
     const existing = findDayByDate(selectedDate);
     if (existing) {
       if (existing.hidden) {
+        pushUndoSnapshot("Reexibir dia");
         existing.hidden = false;
         persistStudyData();
         renderAll();
@@ -1602,6 +2009,7 @@
       return;
     }
 
+    pushUndoSnapshot("Criar dia");
     studyData.days.push({
       date: selectedDate,
       hidden: false,
@@ -1619,10 +2027,12 @@
     const trimmed = newName.trim();
     if (!trimmed) return;
     if (trimmed !== studyData.meta.project_name) {
+      pushUndoSnapshot("Renomear plano");
       studyData.meta.project_name = trimmed;
       els.projectNameInput.value = trimmed;
       if (plansIndex) {
-        const activePlan = plansIndex.plans.find((p) => p.id === plansIndex.active_plan_id);
+        const targetPlanId = loadedPlanId || plansIndex.active_plan_id;
+        const activePlan = plansIndex.plans.find((p) => p.id === targetPlanId);
         if (activePlan) {
           activePlan.name = trimmed;
           renderPlansSwitcher();
@@ -1760,7 +2170,9 @@
     els.btnCopyContext.disabled = true;
 
     try {
-      const response = await fetch("/api/progress-md", { cache: "no-store" });
+      const { planId: targetPlanId, planName } = getLoadedPlanMeta();
+      const planQuery = targetPlanId ? `?plan_id=${encodeURIComponent(targetPlanId)}` : "";
+      const response = await fetch(`/api/progress-md${planQuery}`, { cache: "no-store" });
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
       }
@@ -1777,8 +2189,13 @@
         (day) => activeWindowDates.has(day.date) && !day.hidden
       );
 
+      const planStamp = targetPlanId
+        ? `- **Plano ativo:** ${planName} (\`${targetPlanId}\`)`
+        : `- **Plano ativo:** ${planName}`;
+
       const lines = [
         "# Contexto da Sessão de Estudos",
+        planStamp,
         "",
         "## Resumo Macro (PROGRESSO_ESTUDOS.md)",
         "",
@@ -1860,23 +2277,37 @@
     const originalText = els.btnGenerateMd.textContent;
     els.btnGenerateMd.textContent = "Atualizando...";
 
+    const targetPlanId = loadedPlanId;
+    const planQuery = targetPlanId ? `?plan_id=${encodeURIComponent(targetPlanId)}` : "";
+
     const controller = new AbortController();
     const timeoutId = window.setTimeout(() => controller.abort(), 35000);
 
     try {
-      const response = await fetch("/api/generate-md", {
+      const response = await fetch(`/api/generate-md${planQuery}`, {
         method: "POST",
         signal: controller.signal,
       });
       const data = await response.json().catch(() => ({}));
 
       if (response.status === 400) {
+        const cmdLabel = getActiveAgentProfile().cmdLabel;
         showToast(
           data.detail ||
-            "GEMINI_API_KEY não configurada no .env. Use o botão 'Comando Antigravity'.",
+            `Chave da API de resumo não configurada em ⚙. Configure uma chave ou use o botão '${cmdLabel}'.`,
           "warning",
           6000
         );
+        return;
+      }
+
+      if (response.status === 404) {
+        showToast(
+          data.detail || "O plano ativo não foi encontrado no disco. Recarregando planos...",
+          "warning",
+          6000
+        );
+        await loadInitialData();
         return;
       }
 
@@ -2155,7 +2586,7 @@
     }
   }
 
-  function createTaskElement(day, task) {
+  function createTaskElement(day, task, taskIndex = 0, taskCount = 1) {
     const li = document.createElement("li");
     li.className = `task-item task-item--${task.status}`;
     if (pomodoro.selectedTaskId === task.id) {
@@ -2166,6 +2597,10 @@
     li.dataset.date = day.date;
 
     li.addEventListener("dragstart", (event) => {
+      if (event.target.closest("button, select, input, textarea, a")) {
+        event.preventDefault();
+        return;
+      }
       draggedTask = { taskId: task.id, sourceDate: day.date };
       li.classList.add("is-dragging");
       event.dataTransfer.effectAllowed = "move";
@@ -2175,9 +2610,44 @@
     li.addEventListener("dragend", () => {
       draggedTask = null;
       li.classList.remove("is-dragging");
-      document
-        .querySelectorAll(".day-card.is-drop-target")
-        .forEach((el) => el.classList.remove("is-drop-target"));
+      clearTaskDragIndicators();
+    });
+
+    li.addEventListener("dragover", (event) => {
+      if (!draggedTask) return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.dataTransfer.dropEffect = "move";
+
+      clearTaskDragIndicators();
+      if (draggedTask.taskId === task.id) return;
+
+      const rect = li.getBoundingClientRect();
+      const insertAfter = event.clientY >= rect.top + rect.height / 2;
+      li.classList.toggle("is-drop-before", !insertAfter);
+      li.classList.toggle("is-drop-after", insertAfter);
+    });
+
+    li.addEventListener("dragleave", (event) => {
+      if (!li.contains(event.relatedTarget)) {
+        li.classList.remove("is-drop-before", "is-drop-after");
+      }
+    });
+
+    li.addEventListener("drop", (event) => {
+      if (!draggedTask) return;
+      event.preventDefault();
+      event.stopPropagation();
+
+      const dropped = draggedTask;
+      draggedTask = null;
+      const rect = li.getBoundingClientRect();
+      const insertAfter = event.clientY >= rect.top + rect.height / 2;
+      clearTaskDragIndicators();
+
+      if (dropped.taskId !== task.id) {
+        moveTaskToPosition(dropped.taskId, day.date, task.id, insertAfter);
+      }
     });
 
     // Top line: handle + title + optional comment symbol + minutes chip
@@ -2190,7 +2660,7 @@
     const handle = document.createElement("span");
     handle.className = "drag-handle";
     handle.textContent = "⋮⋮";
-    handle.title = "Arraste para mover para outro dia";
+    handle.title = "Arraste para reordenar no dia ou mover para outro dia";
     topLeft.appendChild(handle);
 
     const titleSpan = document.createElement("span");
@@ -2258,6 +2728,39 @@
 
     const footRight = document.createElement("div");
     footRight.className = "task-foot-right";
+
+    const orderControls = document.createElement("div");
+    orderControls.className = "task-order-controls";
+    orderControls.setAttribute("role", "group");
+    orderControls.setAttribute("aria-label", `Ordenar tarefa ${task.title}`);
+
+    const upBtn = document.createElement("button");
+    upBtn.type = "button";
+    upBtn.className = "task-order-btn";
+    upBtn.textContent = "↑";
+    upBtn.disabled = taskIndex === 0;
+    upBtn.title = "Subir tarefa na lista do dia";
+    upBtn.setAttribute("aria-label", `Mover tarefa "${task.title}" para cima`);
+    upBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      moveTaskWithinDay(day.date, task.id, -1);
+    });
+
+    const downBtn = document.createElement("button");
+    downBtn.type = "button";
+    downBtn.className = "task-order-btn";
+    downBtn.textContent = "↓";
+    downBtn.disabled = taskIndex >= taskCount - 1;
+    downBtn.title = "Descer tarefa na lista do dia";
+    downBtn.setAttribute("aria-label", `Mover tarefa "${task.title}" para baixo`);
+    downBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      moveTaskWithinDay(day.date, task.id, 1);
+    });
+
+    orderControls.appendChild(upBtn);
+    orderControls.appendChild(downBtn);
+    footRight.appendChild(orderControls);
 
     const moveSelect = document.createElement("select");
     moveSelect.className = "move-select";
@@ -2342,9 +2845,11 @@
 
     card.addEventListener("drop", (event) => {
       event.preventDefault();
-      card.classList.remove("is-drop-target");
-      if (draggedTask && draggedTask.sourceDate !== day.date) {
-        moveTaskToDate(draggedTask.taskId, day.date);
+      const dropped = draggedTask;
+      draggedTask = null;
+      clearTaskDragIndicators();
+      if (dropped && dropped.sourceDate !== day.date) {
+        moveTaskToDate(dropped.taskId, day.date);
       }
     });
 
@@ -2420,9 +2925,56 @@
     } else {
       const ul = document.createElement("ul");
       ul.className = "task-list";
-      for (const task of day.tasks) {
-        ul.appendChild(createTaskElement(day, task));
-      }
+
+      const resolveGapDropTarget = (clientY) => {
+        const items = [...ul.querySelectorAll(":scope > .task-item")];
+        if (items.length === 0) return null;
+        for (const itemEl of items) {
+          const rect = itemEl.getBoundingClientRect();
+          const midY = rect.top + rect.height / 2;
+          if (clientY < midY) {
+            return { el: itemEl, taskId: itemEl.dataset.taskId, insertAfter: false };
+          }
+        }
+        const lastEl = items[items.length - 1];
+        return { el: lastEl, taskId: lastEl.dataset.taskId, insertAfter: true };
+      };
+
+      ul.addEventListener("dragover", (event) => {
+        if (!draggedTask || event.target !== ul) return;
+        event.preventDefault();
+        event.stopPropagation();
+        event.dataTransfer.dropEffect = "move";
+        clearTaskDragIndicators();
+        const target = resolveGapDropTarget(event.clientY);
+        if (target && target.taskId !== draggedTask.taskId) {
+          target.el.classList.toggle("is-drop-before", !target.insertAfter);
+          target.el.classList.toggle("is-drop-after", target.insertAfter);
+        }
+      });
+
+      ul.addEventListener("drop", (event) => {
+        if (!draggedTask || event.target !== ul) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const dropped = draggedTask;
+        draggedTask = null;
+        const target = resolveGapDropTarget(event.clientY);
+        clearTaskDragIndicators();
+        if (target && target.taskId && target.taskId !== dropped.taskId) {
+          moveTaskToPosition(dropped.taskId, day.date, target.taskId, target.insertAfter);
+        }
+      });
+
+      ul.addEventListener("dragleave", (event) => {
+        if (!ul.contains(event.relatedTarget)) {
+          clearTaskDragIndicators();
+        }
+      });
+
+      day.tasks.forEach((task, taskIdx) => {
+        ul.appendChild(createTaskElement(day, task, taskIdx, day.tasks.length));
+      });
       card.appendChild(ul);
     }
 
@@ -2510,27 +3062,45 @@
 
   function scheduleRefsNotesSave(immediate = false) {
     if (!referencesData) return;
-    referencesData.doubts = els.refsDoubtsInput.value;
-    referencesData.decision_question = els.refsQuestionInput.value;
-    referencesData.decision_families = els.refsFamiliesInput.value;
+    const nextDoubts = els.refsDoubtsInput.value;
+    const nextQuestion = els.refsQuestionInput.value;
+    const nextFamilies = els.refsFamiliesInput.value;
+    const changed =
+      referencesData.doubts !== nextDoubts ||
+      referencesData.decision_question !== nextQuestion ||
+      referencesData.decision_families !== nextFamilies;
 
+    if (changed && !activeRefsNoteUndo) {
+      pushUndoSnapshot("Anotações de referências");
+      activeRefsNoteUndo = true;
+    }
+
+    referencesData.doubts = nextDoubts;
+    referencesData.decision_question = nextQuestion;
+    referencesData.decision_families = nextFamilies;
+
+    const hadPendingTimer = Boolean(refsNoteDebounceTimer);
     if (refsNoteDebounceTimer) {
       window.clearTimeout(refsNoteDebounceTimer);
       refsNoteDebounceTimer = null;
     }
 
     if (immediate) {
-      persistReferencesData();
-    } else {
-      setSaveBadge("saving", "Editando...");
-      refsNoteDebounceTimer = window.setTimeout(() => {
-        refsNoteDebounceTimer = null;
-        persistReferencesData();
-      }, COMMENT_DEBOUNCE_MS);
+      activeRefsNoteUndo = false;
+      if (changed || hadPendingTimer) persistReferencesData();
+      return;
     }
+
+    if (!changed) return;
+
+    setSaveBadge("saving", "Editando...");
+    refsNoteDebounceTimer = window.setTimeout(() => {
+      refsNoteDebounceTimer = null;
+      persistReferencesData();
+    }, COMMENT_DEBOUNCE_MS);
   }
 
-  function renderChecklistSection({ items, listEl, pctEl, barEl }) {
+  function renderChecklistSection({ items, listEl, pctEl, barEl, undoPrefix = "item" }) {
     listEl.innerHTML = "";
     let doneCount = 0;
 
@@ -2547,6 +3117,7 @@
       cb.type = "checkbox";
       cb.checked = Boolean(item.done);
       cb.addEventListener("change", () => {
+        pushUndoSnapshot(`Marcar ${undoPrefix}`);
         item.done = cb.checked;
         persistReferencesData();
         renderReferences();
@@ -2568,9 +3139,11 @@
       delBtn.addEventListener("click", () => {
         const idx = items.indexOf(item);
         if (idx !== -1) {
+          pushUndoSnapshot(`Remover ${undoPrefix}`);
           items.splice(idx, 1);
           persistReferencesData();
           renderReferences();
+          showToast("Item removido.", "info", 4500, { label: "Desfazer", onClick: undoLastChange });
         }
       });
 
@@ -2620,6 +3193,7 @@
       statusBtn.textContent = PAPER_STATUS_LABELS[paper.status] || paper.status;
       statusBtn.title = "Clique para alternar: Não iniciado → Lendo → Lido";
       statusBtn.addEventListener("click", () => {
+        pushUndoSnapshot("Alterar status do paper");
         paper.status = PAPER_STATUS_CYCLE[paper.status] || "not_started";
         persistReferencesData();
         renderReferences();
@@ -2634,9 +3208,14 @@
       delBtn.addEventListener("click", () => {
         const idx = referencesData.papers.indexOf(paper);
         if (idx !== -1) {
+          pushUndoSnapshot("Remover paper");
           referencesData.papers.splice(idx, 1);
           persistReferencesData();
           renderReferences();
+          showToast("Paper removido.", "info", 4500, {
+            label: "Desfazer",
+            onClick: undoLastChange,
+          });
         }
       });
       right.appendChild(delBtn);
@@ -2651,6 +3230,7 @@
       listEl: els.refsCriteriaList,
       pctEl: els.refsCriteriaPct,
       barEl: els.refsCriteriaBar,
+      undoPrefix: "critério",
     });
 
     els.refsBookHeading.textContent = referencesData.book_title || "Livro ou Curso Paralelo";
@@ -2659,6 +3239,7 @@
       listEl: els.refsBookList,
       pctEl: els.refsBookPct,
       barEl: els.refsBookBar,
+      undoPrefix: "capítulo",
     });
 
     // Update KPI cards & tab pill
@@ -2784,8 +3365,14 @@
 
     // External file change banner bindings
     els.btnReloadExternal.addEventListener("click", async () => {
-      await loadInitialData();
-      showToast("Plano recarregado com as alterações mais recentes!", "success");
+      cancelPendingDebounceTimers();
+      await saveQueue;
+      try {
+        await loadInitialData({ throwOnError: true });
+        showToast("Plano recarregado com as alterações mais recentes!", "success");
+      } catch (_) {
+        // Error badge and toast already surfaced by loadInitialData()
+      }
     });
     els.btnDismissExternal.addEventListener("click", async () => {
       lastKnownDataVersion = (await fetchDataVersion()) || lastKnownDataVersion;
@@ -2893,6 +3480,7 @@
       els.pomodoroMinutesInput.value = String(clamped);
 
       if (clamped !== studyData.meta.pomodoro_minutes) {
+        pushUndoSnapshot("Alterar duração do Pomodoro");
         studyData.meta.pomodoro_minutes = clamped;
         persistStudyData();
       }
@@ -2913,9 +3501,40 @@
       renderClusterMap();
     });
 
-    // Workspace tab bindings
+    // Workspace tab & Undo/Redo bindings
     els.tabBtnSchedule.addEventListener("click", () => setActiveTab("schedule"));
     els.tabBtnReferences.addEventListener("click", () => setActiveTab("references"));
+    if (els.btnUndo) els.btnUndo.addEventListener("click", undoLastChange);
+    if (els.btnRedo) els.btnRedo.addEventListener("click", redoLastChange);
+
+    // Global Ctrl+Z / Ctrl+Y shortcuts (ignored inside editable text inputs or open modals)
+    window.addEventListener("keydown", (event) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+      if (document.querySelector("dialog[open]")) return;
+      const activeEl = document.activeElement;
+      if (
+        activeEl &&
+        (activeEl.tagName === "INPUT" ||
+          activeEl.tagName === "TEXTAREA" ||
+          activeEl.tagName === "SELECT" ||
+          activeEl.isContentEditable)
+      ) {
+        return;
+      }
+
+      const key = event.key.toLowerCase();
+      if (key === "z" && !event.shiftKey) {
+        if (undoStack.length > 0) {
+          event.preventDefault();
+          undoLastChange();
+        }
+      } else if (key === "y" || (key === "z" && event.shiftKey)) {
+        if (redoStack.length > 0) {
+          event.preventDefault();
+          redoLastChange();
+        }
+      }
+    });
 
     // References quick-add & auto-grow notes bindings
     els.formAddPaper.addEventListener("submit", (event) => {
@@ -2923,6 +3542,7 @@
       if (!referencesData) return;
       const title = els.inputAddPaper.value.trim();
       if (!title) return;
+      pushUndoSnapshot("Adicionar paper");
       referencesData.papers.push({
         id: generateNextPrefixedId(referencesData.papers, "p"),
         title,
@@ -2939,6 +3559,7 @@
       if (!referencesData) return;
       const title = els.inputAddCriteria.value.trim();
       if (!title) return;
+      pushUndoSnapshot("Adicionar critério");
       referencesData.criteria.push({
         id: generateNextPrefixedId(referencesData.criteria, "c"),
         title,
@@ -2954,6 +3575,7 @@
       if (!referencesData) return;
       const title = els.inputAddChapter.value.trim();
       if (!title) return;
+      pushUndoSnapshot("Adicionar capítulo");
       referencesData.book_chapters.push({
         id: generateNextPrefixedId(referencesData.book_chapters, "b"),
         title,

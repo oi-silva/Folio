@@ -1,5 +1,5 @@
 # Referências, Critérios e Metas
-*Última atualização: 2026-11-30*
+*Última atualização: 2026-12-01*
 
 ## 1. Leituras (Papers)
 

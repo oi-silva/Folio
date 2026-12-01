@@ -14,7 +14,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        python-version: ["3.12"]
+        python-version: ["3.11", "3.12"]
 
     steps:
       - name: Checkout repository
@@ -34,3 +34,10 @@ jobs:
 
       - name: Run pytest
         run: pytest -v
+
+      - name: Verify packaging and Windows script syntax
+        if: runner.os == 'Linux' && matrix.python-version == '3.12'
+        run: |
+          python -m py_compile installer/install_gui.py installer/uninstall_gui.py scripts/build_exe.py scripts/package_release.py
+          python scripts/package_release.py
+          python -c "import zipfile; z = zipfile.ZipFile('dist/Folio-Windows-Starter.zip'); names = set(z.namelist()); assert 'Folio-Windows-Starter/data/plans.json' in names; assert 'Folio-Windows-Starter/data/plans/plan-001/study_data.json' in names; assert 'Folio-Windows-Starter/data/study_data.json' not in names; assert not any('sync_to_public.py' in n or 'run_server.sh' in n or 'setup_windows_app' in n for n in names)"

@@ -8,11 +8,67 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import tkinter as tk
 from pathlib import Path
-from tkinter import messagebox
+
+try:
+    import tkinter as tk
+    from tkinter import messagebox
+except ImportError:  # pragma: no cover - allow headless unit tests when Tk is unavailable
+    tk = None  # type: ignore[assignment]
+    messagebox = None  # type: ignore[assignment]
+
+_TK_BASE = tk.Tk if tk is not None else object
 
 APP_ROOT = Path(__file__).resolve().parent.parent
+
+
+def _enable_windows_dpi_awareness() -> None:
+    """Enable per-monitor/system DPI awareness on Windows before creating Tk windows."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+
+        ctypes.windll.shcore.SetProcessDpiAwareness(1)
+    except Exception:
+        try:
+            import ctypes
+
+            ctypes.windll.user32.SetProcessDPIAware()
+        except Exception:
+            pass
+
+
+def _resolve_windows_desktop() -> Path:
+    """Resolve the real Windows Desktop folder (supporting OneDrive Known Folder Move)."""
+    if sys.platform == "win32":
+        vbs_script = 'Set sh = CreateObject("WScript.Shell")\nWScript.Echo sh.SpecialFolders("Desktop")\n'
+        with tempfile.NamedTemporaryFile("w", suffix=".vbs", encoding="utf-16", delete=False) as tmp:
+            tmp.write(vbs_script)
+            tmp_path = Path(tmp.name)
+        try:
+            res = subprocess.run(
+                ["cscript.exe", "//nologo", str(tmp_path)],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                check=False,
+            )
+            out = (res.stdout or "").strip()
+            if res.returncode == 0 and out and Path(out).exists():
+                return Path(out)
+        except Exception:
+            pass
+        finally:
+            tmp_path.unlink(missing_ok=True)
+
+    userprofile = Path(os.environ.get("USERPROFILE", str(Path.home())))
+    for candidate in (userprofile / "Desktop", userprofile / "OneDrive" / "Desktop"):
+        if candidate.exists():
+            return candidate
+    return userprofile
 
 
 def _remove_shortcuts() -> None:
@@ -29,12 +85,20 @@ def _remove_shortcuts() -> None:
         "If fso.FolderExists(folioStart) Then fso.DeleteFolder(folioStart, True)\n"
     )
 
-    with tempfile.NamedTemporaryFile("w", suffix=".vbs", encoding="utf-8", delete=False) as tmp:
+    with tempfile.NamedTemporaryFile("w", suffix=".vbs", encoding="utf-16", delete=False) as tmp:
         tmp.write(vbs_script)
         tmp_path = Path(tmp.name)
 
     try:
-        subprocess.run(["cscript.exe", "//nologo", str(tmp_path)], check=False)
+        subprocess.run(
+            ["cscript.exe", "//nologo", str(tmp_path)],
+            check=False,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
     finally:
         tmp_path.unlink(missing_ok=True)
 
@@ -42,19 +106,25 @@ def _remove_shortcuts() -> None:
 def _schedule_directory_cleanup(target_dir: Path) -> None:
     """Schedule deletion of target_dir after this uninstaller process exits."""
     cmd = f'ping 127.0.0.1 -n 3 >nul & rmdir /s /q "{target_dir}"'
+    parent_cwd = str(target_dir.parent) if target_dir.parent.exists() else None
     subprocess.Popen(
         ["cmd.exe", "/c", cmd],
-        creationflags=subprocess.CREATE_NO_WINDOW,
+        cwd=parent_cwd,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     )
 
 
-class FolioUninstallerApp(tk.Tk):
+class FolioUninstallerApp(_TK_BASE):  # type: ignore[valid-type, misc]
     """Clean Tkinter uninstaller with optional backup of personal study plans."""
 
     def __init__(self) -> None:
+        if tk is None:
+            raise RuntimeError("Tkinter não está disponível neste ambiente.")
+        _enable_windows_dpi_awareness()
         super().__init__()
+        self.dpi_scale = max(1.0, float(self.winfo_fpixels("1i")) / 96.0)
         self.title("Desinstalar — Folio")
-        self.geometry("480x310")
+        self.geometry(f"{int(480 * self.dpi_scale)}x{int(310 * self.dpi_scale)}")
         self.resizable(False, False)
         self.configure(bg="#fdf1ee")
 
@@ -62,9 +132,11 @@ class FolioUninstallerApp(tk.Tk):
         self._build_ui()
 
     def _build_ui(self) -> None:
-        header = tk.Frame(self, bg="#230b04", height=74)
+        s = self.dpi_scale
+        pad_x = int(24 * s)
+
+        header = tk.Frame(self, bg="#230b04", padx=pad_x, pady=int(14 * s))
         header.pack(fill="x")
-        header.pack_propagate(False)
 
         tk.Label(
             header,
@@ -72,16 +144,18 @@ class FolioUninstallerApp(tk.Tk):
             font=("Segoe UI", 16, "bold"),
             fg="#fdf1ee",
             bg="#230b04",
-        ).place(x=24, y=14)
+            anchor="w",
+        ).pack(anchor="w")
         tk.Label(
             header,
             text=f"Pasta instalada: {APP_ROOT}",
             font=("Segoe UI", 8),
             fg="#cdef7f",
             bg="#230b04",
-        ).place(x=24, y=46)
+            anchor="w",
+        ).pack(anchor="w")
 
-        body = tk.Frame(self, bg="#fdf1ee", padx=24, pady=18)
+        body = tk.Frame(self, bg="#fdf1ee", padx=pad_x, pady=int(18 * s))
         body.pack(fill="both", expand=True)
 
         tk.Label(
@@ -93,7 +167,7 @@ class FolioUninstallerApp(tk.Tk):
             font=("Segoe UI", 9),
             fg="#230b04",
             bg="#fdf1ee",
-            wraplength=430,
+            wraplength=int(430 * s),
             justify="left",
         ).pack(anchor="w", pady=(0, 14))
 
@@ -105,7 +179,7 @@ class FolioUninstallerApp(tk.Tk):
             fg="#230b04",
             activebackground="#fdf1ee",
             font=("Segoe UI", 9, "bold"),
-            wraplength=410,
+            wraplength=int(410 * s),
             justify="left",
         ).pack(anchor="w", pady=(0, 22))
 
@@ -149,9 +223,7 @@ class FolioUninstallerApp(tk.Tk):
             backup_note = ""
             if self.backup_var.get():
                 stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
-                desktop = Path(os.environ.get("USERPROFILE", str(Path.home()))) / "Desktop"
-                if not desktop.exists():
-                    desktop = Path(os.environ.get("USERPROFILE", str(Path.home())))
+                desktop = _resolve_windows_desktop()
                 backup_dir = desktop / f"Folio-Backup-{stamp}"
                 backup_dir.mkdir(parents=True, exist_ok=True)
                 for sub in ("data", "docs"):
@@ -173,16 +245,17 @@ class FolioUninstallerApp(tk.Tk):
             if startup_vbs.exists():
                 startup_vbs.unlink()
 
-            _schedule_directory_cleanup(APP_ROOT)
             messagebox.showinfo(
                 "Folio desinstalado",
                 f"O Folio foi removido com sucesso.{backup_note}",
             )
+            _schedule_directory_cleanup(APP_ROOT)
             self.destroy()
         except Exception as exc:
             messagebox.showerror("Erro ao desinstalar", str(exc))
 
 
 if __name__ == "__main__":
+    _enable_windows_dpi_awareness()
     app = FolioUninstallerApp()
     app.mainloop()

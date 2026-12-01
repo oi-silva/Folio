@@ -7,7 +7,7 @@
   <link rel="icon" type="image/svg+xml" href="/static/icon.svg" />
   <link rel="manifest" href="/static/manifest.json" />
   <meta name="theme-color" content="#e34b22" />
-  <link rel="stylesheet" href="/static/styles.css?v=4" />
+  <link rel="stylesheet" href="/static/styles.css?v=6" />
 </head>
 <body class="motion-enabled">
   <!-- Anchored ambient color field behind frosted liquid-glass surfaces -->
@@ -257,28 +257,53 @@
     <!-- Main Workspace with Tabs: Daily Schedule vs Papers, Criteria & Book -->
     <main class="schedule-section" aria-label="Área principal de estudos">
       <div class="workspace-tabs-bar">
-        <div class="workspace-tabs glass-panel" role="tablist" aria-label="Seções do tracker">
-          <button
-            id="tab-btn-schedule"
-            class="workspace-tab is-active"
-            role="tab"
-            aria-selected="true"
-            aria-controls="schedule-view"
-            type="button"
-          >
-            Cronograma Diário
-          </button>
-          <button
-            id="tab-btn-references"
-            class="workspace-tab"
-            role="tab"
-            aria-selected="false"
-            aria-controls="references-view"
-            type="button"
-          >
-            Referências & Metas
-            <span id="refs-tab-badge" class="tab-count-pill">0/0</span>
-          </button>
+        <div class="workspace-tabs-left">
+          <div class="workspace-tabs glass-panel" role="tablist" aria-label="Seções do tracker">
+            <button
+              id="tab-btn-schedule"
+              class="workspace-tab is-active"
+              role="tab"
+              aria-selected="true"
+              aria-controls="schedule-view"
+              type="button"
+            >
+              Cronograma Diário
+            </button>
+            <button
+              id="tab-btn-references"
+              class="workspace-tab"
+              role="tab"
+              aria-selected="false"
+              aria-controls="references-view"
+              type="button"
+            >
+              Referências & Metas
+              <span id="refs-tab-badge" class="tab-count-pill">0/0</span>
+            </button>
+          </div>
+
+          <div class="history-controls" role="group" aria-label="Desfazer e refazer alterações">
+            <button
+              id="btn-undo"
+              class="glass-btn glass-btn--sm"
+              type="button"
+              disabled
+              title="Nada para desfazer (Ctrl+Z)"
+              aria-label="Desfazer última alteração"
+            >
+              ↩ Desfazer
+            </button>
+            <button
+              id="btn-redo"
+              class="glass-btn glass-btn--sm glass-btn--icon-sm"
+              type="button"
+              disabled
+              title="Nada para refazer (Ctrl+Y)"
+              aria-label="Refazer alteração desfeita"
+            >
+              ↪
+            </button>
+          </div>
         </div>
 
         <div id="schedule-toolbar-actions" class="section-bar__right">
@@ -758,7 +783,7 @@
               <div class="tutorial-card">
                 <span class="tutorial-badge">NÍVEL 1 · SÓ O APP</span>
                 <strong>Folio (seu painel diário)</strong>
-                <p>Separe assuntos em <strong>Planos</strong>, avance tarefas com 1 clique, anote dúvidas (<code>💬</code>), acompanhe <strong>Referências &amp; Metas</strong> e use o <strong>Pomodoro</strong> com <strong>tempo extra (+MM:SS)</strong> quando entrar no ritmo.</p>
+                <p>Separe assuntos em <strong>Planos</strong>, avance ou reordene tarefas, anote dúvidas (<code>💬</code>), desfaça qualquer edição (<code>Ctrl+Z</code>), acompanhe <strong>Referências &amp; Metas</strong> e use o <strong>Pomodoro</strong> com <strong>tempo extra (+MM:SS)</strong>.</p>
               </div>
               <div class="tutorial-card">
                 <span class="tutorial-badge">NÍVEL 2 · ESTUDO</span>
@@ -895,6 +920,6 @@
   <!-- Toast notifications container -->
   <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
 
-  <script src="/static/app.js?v=4" defer></script>
+  <script src="/static/app.js?v=6" defer></script>
 </body>
 </html>

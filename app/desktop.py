@@ -124,7 +124,7 @@ def _create_exe_desktop_shortcut(exe_path: Path, workspace_dir: Path) -> None:
         'sc.Description = "Folio — Plano de Estudos integrado ao NotebookLM"\n'
         "sc.Save\n"
     )
-    with tempfile.NamedTemporaryFile("w", suffix=".vbs", encoding="utf-8", delete=False) as tmp:
+    with tempfile.NamedTemporaryFile("w", suffix=".vbs", encoding="utf-16", delete=False) as tmp:
         tmp.write(vbs)
         tmp_path = Path(tmp.name)
     try:
@@ -138,8 +138,8 @@ def _prompt_frozen_workspace_dir(exe_dir: Path) -> Path:
     local_app = Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "Folio"
     config_file = local_app / "workspace.json"
 
-    # 1. Portable mode: if data/study_data.json already sits next to Folio.exe, use it immediately
-    if (exe_dir / "data" / "study_data.json").exists():
+    # 1. Portable mode: if data/plans.json or legacy data/study_data.json already sits next to Folio.exe, use it immediately
+    if (exe_dir / "data" / "plans.json").exists() or (exe_dir / "data" / "study_data.json").exists():
         return exe_dir
 
     # 2. Remembered workspace from a previous first-run selection

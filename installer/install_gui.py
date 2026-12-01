@@ -10,9 +10,18 @@ import subprocess
 import sys
 import tempfile
 import threading
-import tkinter as tk
 from pathlib import Path
-from tkinter import filedialog, messagebox, ttk
+
+try:
+    import tkinter as tk
+    from tkinter import filedialog, messagebox, ttk
+except ImportError:  # pragma: no cover - allow headless unit tests when Tk is unavailable
+    tk = None  # type: ignore[assignment]
+    filedialog = None  # type: ignore[assignment]
+    messagebox = None  # type: ignore[assignment]
+    ttk = None  # type: ignore[assignment]
+
+_TK_BASE = tk.Tk if tk is not None else object
 
 SOURCE_ROOT = Path(__file__).resolve().parent.parent
 if str(SOURCE_ROOT) not in sys.path:
@@ -36,52 +45,186 @@ EXCLUDED_DIRS = {
     "build",
 }
 EXCLUDED_FILES = {"tracker.log"}
+STARTER_EXCLUDED_FILES = {
+    "sync_to_public.py",
+    "run_server.sh",
+    "start_tracker_silent.vbs",
+    "setup_windows_app.ps1",
+    "setup_windows_app.py",
+}
+_STARTER_EXCLUDED_PREFIXES = ("design-" + "lab.",)
 
 
-def _ignore_copy(_directory: str, names: list[str]) -> set[str]:
-    """Filter out virtual environments, caches, and temporary artifacts."""
+def _enable_windows_dpi_awareness() -> None:
+    """Enable per-monitor/system DPI awareness on Windows before creating Tk windows."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+
+        ctypes.windll.shcore.SetProcessDpiAwareness(1)
+    except Exception:
+        try:
+            import ctypes
+
+            ctypes.windll.user32.SetProcessDPIAware()
+        except Exception:
+            pass
+
+
+def has_existing_personal_data(source_root: Path) -> bool:
+    """Return True if source_root contains personal study plans outside a starter release."""
+    if (source_root / "RELEASE_STARTER").exists():
+        return False
+    data_dir = source_root / "data"
+    return (data_dir / "plans.json").exists() or (data_dir / "study_data.json").exists()
+
+
+def _ignore_copy(
+    _directory: str,
+    names: list[str],
+    *,
+    exclude_git: bool = False,
+    exclude_dev: bool = False,
+) -> set[str]:
+    """Filter out virtual environments, caches, temporary artifacts, and optionally .git or dev files."""
     ignored: set[str] = set()
     for name in names:
-        if name in EXCLUDED_DIRS or name in EXCLUDED_FILES or name.endswith(".tmp"):
+        if (
+            name in EXCLUDED_DIRS
+            or name in EXCLUDED_FILES
+            or name.endswith(".tmp")
+            or (exclude_git and name == ".git")
+            or (
+                exclude_dev
+                and (name in STARTER_EXCLUDED_FILES or name.startswith(_STARTER_EXCLUDED_PREFIXES))
+            )
+        ):
             ignored.add(name)
     return ignored
 
 
+def copy_app_files(source_root: Path, target_dir: Path, mode: str = "migrate") -> bool:
+    """Copy Folio files to target_dir safely, guarding against self-copy and nested recursion.
+
+    Returns True when files were copied, or False when source_root and target_dir are identical.
+    """
+    source_resolved = source_root.resolve()
+    target_resolved = target_dir.resolve()
+
+    if target_resolved != source_resolved and target_resolved.is_relative_to(source_resolved):
+        raise ValueError("A pasta de instalação não pode ficar dentro da própria pasta do instalador.")
+
+    if target_resolved == source_resolved:
+        return False
+
+    is_starter = mode == "starter"
+    shutil.copytree(
+        source_resolved,
+        target_resolved,
+        ignore=lambda d, names: _ignore_copy(
+            d, names, exclude_git=is_starter, exclude_dev=is_starter
+        ),
+        dirs_exist_ok=True,
+    )
+    return True
+
+
+def _run_checked_command(cmd: list[str], error_prefix: str) -> None:
+    """Run a subprocess command and surface captured stdout/stderr in PT-BR on failure."""
+    try:
+        subprocess.run(
+            cmd,
+            check=True,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except subprocess.CalledProcessError as exc:
+        raw_details = "\n".join(
+            part for part in ((exc.stderr or "").strip(), (exc.stdout or "").strip()) if part
+        )
+        lines = raw_details.splitlines()[-12:]
+        details = "\n".join(lines).strip()
+        if len(details) > 800:
+            details = details[-800:]
+        if details:
+            raise RuntimeError(f"{error_prefix}\n\nDetalhes:\n{details}") from exc
+        raise RuntimeError(error_prefix) from exc
+
+
 def _write_starter_dataset(target_dir: Path) -> None:
-    """Populate target_dir with fresh tutorial tasks, references, and progress report."""
+    """Populate target_dir with clean R1 multi-plan starter tutorial data (no personal state)."""
     data_dir = target_dir / "data"
     docs_dir = target_dir / "docs"
     data_dir.mkdir(parents=True, exist_ok=True)
     docs_dir.mkdir(parents=True, exist_ok=True)
 
-    # Remove any old multi-plan registry so starter mode boots cleanly with the tutorial plan
-    plans_index = data_dir / "plans.json"
-    plans_dir = data_dir / "plans"
-    if plans_index.exists():
-        plans_index.unlink()
-    if plans_dir.exists():
-        shutil.rmtree(plans_dir)
+    # Remove legacy root files so R1 starts cleanly without root mirrors
+    for legacy_path in (
+        data_dir / "study_data.json",
+        data_dir / "references_data.json",
+        docs_dir / "PROGRESSO_ESTUDOS.md",
+        docs_dir / "REFERENCIAS_E_METAS.md",
+    ):
+        legacy_path.unlink(missing_ok=True)
 
-    study_data = build_starter_study_data("Plano de Estudos")
+    # Clear any copied personal runtime state, backups, or secrets
+    (data_dir / "ui_prefs.json").unlink(missing_ok=True)
+    (data_dir / "plans.json").unlink(missing_ok=True)
+    (target_dir / ".env").unlink(missing_ok=True)
+    for stale_dir in (data_dir / ".backups", data_dir / "plans"):
+        if stale_dir.exists():
+            shutil.rmtree(stale_dir)
+
+    plan_id = "plan-001"
+    plan_name = "Plano de Estudos"
+    today_iso = datetime.datetime.now().strftime("%Y-%m-%d")
+
+    plan_dir = data_dir / "plans" / plan_id
+    plan_dir.mkdir(parents=True, exist_ok=True)
+
+    study_data = build_starter_study_data(plan_name)
     refs_data = build_starter_references_data()
-    progress_md = build_starter_progress_md("Plano de Estudos")
+    progress_md = build_starter_progress_md(plan_name)
     refs_md = build_starter_references_md(refs_data)
 
-    (data_dir / "study_data.json").write_text(
+    (plan_dir / "study_data.json").write_text(
         json.dumps(study_data, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
-    (data_dir / "references_data.json").write_text(
+    (plan_dir / "references_data.json").write_text(
         json.dumps(refs_data, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
-    (docs_dir / "PROGRESSO_ESTUDOS.md").write_text(progress_md, encoding="utf-8")
-    (docs_dir / "REFERENCIAS_E_METAS.md").write_text(refs_md, encoding="utf-8")
+    (plan_dir / "PROGRESSO_ESTUDOS.md").write_text(progress_md, encoding="utf-8")
+    (plan_dir / "REFERENCIAS_E_METAS.md").write_text(refs_md, encoding="utf-8")
 
-    # Never carry over another user's local .env in starter mode
-    env_file = target_dir / ".env"
-    if env_file.exists():
-        env_file.unlink()
+    plans_index = {
+        "active_plan_id": plan_id,
+        "plans": [
+            {
+                "id": plan_id,
+                "name": plan_name,
+                "subtitle": "Plano de Estudos integrado ao NotebookLM",
+                "created_at": today_iso,
+            }
+        ],
+    }
+    (data_dir / "plans.json").write_text(
+        json.dumps(plans_index, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+    (docs_dir / "CHANGELOG_IA.md").write_text(
+        "# Changelog da IA — Folio\n\n"
+        "## Inicialização\n"
+        "- **Ação:** Instalação inicial com plano modelo de tutorial.\n"
+        "- **Motivo:** Onboarding do usuário.\n",
+        encoding="utf-8",
+    )
 
 
 def _create_windows_shortcuts(
@@ -141,29 +284,39 @@ def _create_windows_shortcuts(
         ]
     )
 
-    with tempfile.NamedTemporaryFile("w", suffix=".vbs", encoding="utf-8", delete=False) as tmp:
+    with tempfile.NamedTemporaryFile("w", suffix=".vbs", encoding="utf-16", delete=False) as tmp:
         tmp.write("\n".join(lines) + "\n")
         tmp_path = Path(tmp.name)
 
     try:
-        subprocess.run(["cscript.exe", "//nologo", str(tmp_path)], check=True)
+        subprocess.run(
+            ["cscript.exe", "//nologo", str(tmp_path)],
+            check=True,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
     finally:
         tmp_path.unlink(missing_ok=True)
 
 
-class FolioInstallerApp(tk.Tk):
+class FolioInstallerApp(_TK_BASE):  # type: ignore[valid-type, misc]
     """Polished Tkinter installer styled in Folio's Terracota & Cream theme."""
 
     def __init__(self) -> None:
+        if tk is None:
+            raise RuntimeError("Tkinter não está disponível neste ambiente.")
+        _enable_windows_dpi_awareness()
         super().__init__()
+        self.dpi_scale = max(1.0, float(self.winfo_fpixels("1i")) / 96.0)
         self.title("Instalador — Folio")
-        self.geometry("560x500")
+        self.geometry(f"{int(560 * self.dpi_scale)}x{int(520 * self.dpi_scale)}")
         self.resizable(False, False)
         self.configure(bg="#fdf1ee")
 
-        self.has_existing_personal_data = (SOURCE_ROOT / "data" / "study_data.json").exists() and not (
-            SOURCE_ROOT / "RELEASE_STARTER"
-        ).exists()
+        self.has_existing_personal_data = has_existing_personal_data(SOURCE_ROOT)
 
         default_target = Path(os.environ.get("USERPROFILE", str(Path.home()))) / "Folio"
         self.target_var = tk.StringVar(value=str(default_target))
@@ -178,35 +331,47 @@ class FolioInstallerApp(tk.Tk):
 
     def _build_ui(self) -> None:
         """Render the installer layout."""
-        # Header banner
-        header = tk.Frame(self, bg="#230b04", height=94)
+        s = self.dpi_scale
+        pad_x = int(24 * s)
+        pad_y = int(16 * s)
+
+        # Header banner using pack() so high-DPI font scaling never clips or overlaps
+        header = tk.Frame(self, bg="#230b04", padx=pad_x, pady=int(18 * s))
         header.pack(fill="x")
-        header.pack_propagate(False)
 
-        # Mini geometric Folio open-book icon on Canvas
-        canvas = tk.Canvas(header, width=56, height=56, bg="#230b04", highlightthickness=0)
-        canvas.place(x=24, y=19)
-        canvas.create_rectangle(2, 2, 54, 54, fill="#fdf1ee", outline="#e34b22", width=2)
-        canvas.create_polygon(11, 22, 27, 26, 27, 44, 11, 40, fill="#e34b22")
-        canvas.create_polygon(45, 22, 29, 26, 29, 44, 45, 40, fill="#230b04")
-        canvas.create_polygon(28, 8, 31, 15, 38, 18, 31, 21, 28, 28, 25, 21, 18, 18, 25, 15, fill="#73e84c", outline="#230b04")
+        icon_size = int(56 * s)
+        canvas = tk.Canvas(header, width=icon_size, height=icon_size, bg="#230b04", highlightthickness=0)
+        canvas.pack(side="left", padx=(0, int(14 * s)))
+        canvas.create_rectangle(2 * s, 2 * s, 54 * s, 54 * s, fill="#fdf1ee", outline="#e34b22", width=2)
+        canvas.create_polygon(11 * s, 22 * s, 27 * s, 26 * s, 27 * s, 44 * s, 11 * s, 40 * s, fill="#e34b22")
+        canvas.create_polygon(45 * s, 22 * s, 29 * s, 26 * s, 29 * s, 44 * s, 45 * s, 40 * s, fill="#230b04")
+        canvas.create_polygon(
+            28 * s, 8 * s, 31 * s, 15 * s, 38 * s, 18 * s, 31 * s, 21 * s,
+            28 * s, 28 * s, 25 * s, 21 * s, 18 * s, 18 * s, 25 * s, 15 * s,
+            fill="#73e84c",
+            outline="#230b04",
+        )
 
+        title_col = tk.Frame(header, bg="#230b04")
+        title_col.pack(side="left", fill="x", expand=True)
         tk.Label(
-            header,
+            title_col,
             text="Folio",
             font=("Segoe UI", 20, "bold"),
             fg="#fdf1ee",
             bg="#230b04",
-        ).place(x=94, y=18)
+            anchor="w",
+        ).pack(anchor="w")
         tk.Label(
-            header,
+            title_col,
             text="Plano de Estudos integrado ao NotebookLM · Instalador Windows 11",
             font=("Segoe UI", 9),
             fg="#cdef7f",
             bg="#230b04",
-        ).place(x=94, y=54)
+            anchor="w",
+        ).pack(anchor="w")
 
-        body = tk.Frame(self, bg="#fdf1ee", padx=24, pady=16)
+        body = tk.Frame(self, bg="#fdf1ee", padx=pad_x, pady=pad_y)
         body.pack(fill="both", expand=True)
 
         # Install location
@@ -381,7 +546,12 @@ class FolioInstallerApp(tk.Tk):
 
     def _run_install_worker(self) -> None:
         try:
-            target_dir = Path(self.target_var.get().strip()).resolve()
+            raw_target = self.target_var.get().strip()
+            if not raw_target:
+                raise ValueError("Escolha uma pasta de instalação válida.")
+            target_dir = Path(raw_target).resolve()
+            mode = self.mode_var.get()
+
             appdata = Path(os.environ["APPDATA"])
             startup_vbs = (
                 appdata
@@ -398,19 +568,25 @@ class FolioInstallerApp(tk.Tk):
                 startup_vbs.unlink()
 
             self._append_log("2/6 Verificando backup de segurança...", 22)
-            if target_dir.exists() and (target_dir / "data").exists():
+            if (
+                target_dir.exists()
+                and (target_dir / "data").exists()
+                and not (target_dir / "RELEASE_STARTER").exists()
+            ):
                 stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
                 backup_dir = target_dir.parent / f"{target_dir.name}-backup-{stamp}"
                 shutil.copytree(target_dir, backup_dir, ignore=_ignore_copy)
                 self._append_log(f"    Backup salvo em: {backup_dir}")
 
             self._append_log(f"3/6 Copiando arquivos para {target_dir}...", 38)
-            shutil.copytree(SOURCE_ROOT, target_dir, ignore=_ignore_copy, dirs_exist_ok=True)
+            copied = copy_app_files(SOURCE_ROOT, target_dir, mode=mode)
+            if not copied:
+                self._append_log("    Pasta de destino é a mesma da origem — atualizando no local.")
             marker = target_dir / "RELEASE_STARTER"
             if marker.exists():
                 marker.unlink()
 
-            if self.mode_var.get() == "starter":
+            if mode == "starter":
                 self._append_log("    Gerando tarefas-modelo de tutorial com datas atuais...", 48)
                 _write_starter_dataset(target_dir)
 
@@ -420,18 +596,24 @@ class FolioInstallerApp(tk.Tk):
             self._append_log("5/6 Criando ambiente Python nativo (.venv-win) e instalando pacotes...", 72)
             venv_dir = target_dir / ".venv-win"
             if not venv_dir.exists():
-                subprocess.run(
+                _run_checked_command(
                     [sys.executable, "-m", "venv", str(venv_dir)],
-                    check=True,
-                    creationflags=subprocess.CREATE_NO_WINDOW,
+                    "Falha ao criar o ambiente Python (.venv-win).",
                 )
 
             venv_python = venv_dir / "Scripts" / "python.exe"
             venv_pythonw = venv_dir / "Scripts" / "pythonw.exe"
-            subprocess.run(
-                [str(venv_python), "-m", "pip", "install", "--quiet", "-r", str(target_dir / "requirements-desktop.txt")],
-                check=True,
-                creationflags=subprocess.CREATE_NO_WINDOW,
+            _run_checked_command(
+                [
+                    str(venv_python),
+                    "-m",
+                    "pip",
+                    "install",
+                    "--quiet",
+                    "-r",
+                    str(target_dir / "requirements-desktop.txt"),
+                ],
+                "Falha ao instalar os pacotes do Folio via pip. Verifique sua conexão com a internet.",
             )
 
             self._append_log("6/6 Criando atalhos do Folio com ícone próprio...", 92)
@@ -470,5 +652,6 @@ class FolioInstallerApp(tk.Tk):
 
 
 if __name__ == "__main__":
+    _enable_windows_dpi_awareness()
     app = FolioInstallerApp()
     app.mainloop()

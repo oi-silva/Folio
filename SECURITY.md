@@ -6,7 +6,7 @@ O **Folio** foi desenhado como uma aplicação **100% local-first**:
 
 - Todos os planos, tarefas, comentários e referências ficam armazenados exclusivamente em arquivos locais (`data/` e `docs/`).
 - O servidor FastAPI escuta apenas em `127.0.0.1` (loopback local) por padrão.
-- A chave da Gemini API (opcional) é salva apenas no arquivo `.env` local (ignorado pelo `.gitignore`) e nunca é retornada em texto claro pela API (`/api/settings/api-key` retorna apenas o status e os últimos 4 caracteres mascarados).
+- As chaves de API de resumo opcional (Gemini, Claude ou OpenAI) são salvas apenas no arquivo `.env` local (ignorado pelo `.gitignore`) e nunca são retornadas em texto claro pela API (`/api/settings/api-key` retorna apenas o status e os últimos 4 caracteres mascarados).
 
 ## Versões Suportadas
 

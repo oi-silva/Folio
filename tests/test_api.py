@@ -283,10 +283,22 @@ def test_generate_md_with_mocked_gemini_client(
 
 
 def test_desktop_pick_available_port() -> None:
-    """pick_available_port should return a valid local TCP port number."""
-    port = desktop.pick_available_port("127.0.0.1", 0)
-    assert isinstance(port, int)
-    assert 1 <= port <= 65535
+    """pick_available_port should honor a free preferred port (including on Windows) and fall back when busy."""
+    import socket
+
+    free_port = desktop.pick_available_port("127.0.0.1", 0)
+    assert isinstance(free_port, int)
+    assert 1 <= free_port <= 65535
+
+    # Regression: reusing a connect_ex() socket for bind() raises WSAEINVAL on Windows and skipped preferred_port
+    assert desktop.pick_available_port("127.0.0.1", free_port) == free_port
+
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as occupied:
+        occupied.bind(("127.0.0.1", free_port))
+        occupied.listen(1)
+        fallback = desktop.pick_available_port("127.0.0.1", free_port)
+        assert fallback != free_port
+        assert 1 <= fallback <= 65535
 
 
 def test_multi_plan_lifecycle(isolated_client: tuple[TestClient, Path]) -> None:

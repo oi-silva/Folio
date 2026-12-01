@@ -79,13 +79,19 @@ def apply_windows_titlebar_theme(bg_color: str, text_color: str, is_dark: bool) 
 def pick_available_port(host: str = HOST, preferred_port: int = PREFERRED_PORT) -> int:
     """Return preferred_port if free so localStorage origin stays stable; otherwise pick any free port."""
     if preferred_port > 0:
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
-            if probe.connect_ex((host, preferred_port)) != 0:
-                try:
-                    probe.bind((host, preferred_port))
-                    return int(probe.getsockname()[1])
-                except OSError:
-                    pass
+        # Always bind on a fresh socket — calling bind() after connect_ex() on the same socket raises WSAEINVAL on Windows
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as binder:
+                if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+                    binder.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+                binder.bind((host, preferred_port))
+        except OSError:
+            pass
+        else:
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+                probe.settimeout(0.2)
+                if probe.connect_ex((host, preferred_port)) != 0:
+                    return preferred_port
 
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as ephemeral:
         ephemeral.bind((host, 0))
